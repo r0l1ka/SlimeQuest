@@ -5,8 +5,8 @@
 # backend work 0.1; a full release or a big update 1.0.0. The lower numbers go back to 0.
 # A build made exactly from the commit tagged sq-<stage><version> (for example sq-a0.2.2.5) with nothing
 # changed is a release ("a0.2.2.5"); every other build is a dev build ("a/d0.2.2.5").
-stage=a
-version=0.2.2.5
+stage=b
+version=0.6.0.0
 
 # GitHub repository with the SlimeQuest releases ("owner/name").
 github=r0l1ka/SlimeQuest

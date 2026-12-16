@@ -25,7 +25,7 @@ A version is **a stage and four numbers**, for example `a0.2.2.5`.
 The numbers after the one that goes up go back to 0. Whoever makes a commit raises the last number in that
 same commit.
 
-Stages: `a0.2…` → `b0.4…` → release `1.0…`. SlimeQuest starts at **a0.2.2.5**.
+Stages: `a0.2…` → `b0.6…` → release `1.0…`. The first version was **a0.2.2.5**, the first beta is **b0.6.0.0**.
 
 ## Release and dev builds
 
