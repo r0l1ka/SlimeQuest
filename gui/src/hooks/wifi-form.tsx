@@ -11,7 +11,7 @@ export interface WifiFormData {
 export function useWifiForm() {
   const navigate = useNavigate();
   const { state, setWifiCredentials } = useOnboarding();
-  const { register, reset, handleSubmit, formState, control } =
+  const { register, reset, handleSubmit, formState, control, setValue } =
     useForm<WifiFormData>({
       defaultValues: {},
       reValidateMode: 'onSubmit',
@@ -40,5 +40,8 @@ export function useWifiForm() {
     formState,
     hasWifiCreds: !!state.wifi,
     control,
+    // SlimeQuest: the network step fills in the saved or a made-up hotspot network.
+    reset,
+    setValue,
   };
 }

@@ -7,8 +7,12 @@ import { WrenchIcon } from '@/components/commons/icon/WrenchIcons';
 import { Typography } from '@/components/commons/Typography';
 import { SettingsPagePaneLayout } from '@/components/settings/SettingsPageLayout';
 import { Localized, useLocalization } from '@fluent/react';
-import { useAtomValue } from 'jotai';
-import { connectedIMUTrackersAtom } from '@/store/app-store';
+import { useStore } from 'jotai';
+import {
+  connectedIMUTrackersAtom,
+  findLiveTracker,
+  liveTrackersAtom,
+} from '@/store/app-store';
 import { bodypartToString } from '@/utils/formatting';
 import { useLocaleConfig } from '@/i18n/config';
 import {
@@ -92,7 +96,7 @@ function CopySettingsButton({ values }: { values: SettingsForm }) {
     maximumFractionDigits: 1,
   });
 
-  const trackers = useAtomValue(connectedIMUTrackersAtom);
+  const store = useStore();
 
   function boolify(value: boolean) {
     return value ? 'true' : 'false';
@@ -100,6 +104,10 @@ function CopySettingsButton({ values }: { values: SettingsForm }) {
 
   const copySettings = () => {
     const config = values.stayAligned;
+    const live = store.get(liveTrackersAtom);
+    const trackers = store
+      .get(connectedIMUTrackersAtom)
+      .map(({ tracker }) => findLiveTracker(live, tracker) ?? { tracker });
 
     const debug = `
 Stay Aligned

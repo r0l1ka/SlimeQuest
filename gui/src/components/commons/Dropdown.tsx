@@ -24,7 +24,8 @@ export type DropdownItem = {
   label: ReactNode;
 };
 
-export type DropdownDirection = 'up' | 'down';
+// SlimeQuest: 'auto' opens down, or up when there is no room below (lists near the bottom of a page).
+export type DropdownDirection = 'up' | 'down' | 'auto';
 
 type DropdownProps = {
   direction?: DropdownDirection;
@@ -113,15 +114,10 @@ type DropdownListProps = {
   onSelect: (item: DropdownItem) => void;
   value: any;
   innerFocusValue: string | null;
+  direction: 'up' | 'down';
 } & Pick<
   Required<DropdownProps>,
-  | 'display'
-  | 'alignment'
-  | 'direction'
-  | 'items'
-  | 'variant'
-  | 'maxHeight'
-  | 'name'
+  'display' | 'alignment' | 'items' | 'variant' | 'maxHeight' | 'name'
 >;
 
 const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(function (
@@ -222,8 +218,13 @@ export function DropdownInside({
 }: DropdownProps & { value: string; onChange: (value: string) => void }) {
   const [isOpen, setIsOpen] = useState(false);
 
+  // SlimeQuest: keep the focus after a choice, but don't take it (and scroll the page to the
+  // dropdown) when the dropdown first appears, e.g. a tracker showing up in a list.
+  const shownValue = useRef(value);
   useLayoutEffect(() => {
-    ref.current?.focus();
+    if (shownValue.current === value) return;
+    shownValue.current = value;
+    ref.current?.focus({ preventScroll: true });
   }, [value]);
 
   const variantStyles = {
@@ -287,6 +288,19 @@ export function DropdownInside({
       setInnerFocusIndex(null);
     }
   }, [isOpen]);
+
+  // SlimeQuest: direction 'auto' picks the side with room for the list when it opens.
+  const [openUp, setOpenUp] = useState(false);
+  useLayoutEffect(() => {
+    if (!isOpen || direction !== 'auto' || !ref.current) return;
+    const field = ref.current.getBoundingClientRect();
+    const list = listRef.current?.querySelector('ul')?.scrollHeight ?? 0;
+    const needed = Math.min(list, window.innerHeight / 2) + 16;
+    const below = window.innerHeight - field.bottom;
+    setOpenUp(below < needed && field.top > below);
+  }, [isOpen]);
+  const shownDirection =
+    direction === 'auto' ? (openUp ? 'up' : 'down') : direction;
 
   return (
     <>
@@ -380,7 +394,7 @@ export function DropdownInside({
         >
           {getShownValue(value)}
           <div className="fill-background-10">
-            {direction === 'up' ? (
+            {shownDirection === 'up' ? (
               <ArrowUpIcon size={16} />
             ) : (
               <ArrowDownIcon size={16} />
@@ -393,7 +407,7 @@ export function DropdownInside({
         {createPortal(
           <DropdownList
             alignment={alignment}
-            direction={direction}
+            direction={shownDirection}
             display={display}
             isOpen={isOpen}
             items={items}

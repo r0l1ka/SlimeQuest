@@ -1,4 +1,4 @@
-@file:Suppress("unused")
+@file:Suppress("unused", "NOTHING_TO_INLINE")
 
 package io.github.axisangles.ktmath
 
@@ -22,15 +22,15 @@ value class Vector3(val x: Float, val y: Float, val z: Float) {
 	operator fun component2() = y
 	operator fun component3() = z
 
-	operator fun unaryMinus() = Vector3(-x, -y, -z)
+	inline operator fun unaryMinus() = Vector3(-x, -y, -z)
 
-	operator fun plus(that: Vector3) = Vector3(
+	inline operator fun plus(that: Vector3) = Vector3(
 		this.x + that.x,
 		this.y + that.y,
 		this.z + that.z,
 	)
 
-	operator fun minus(that: Vector3) = Vector3(
+	inline operator fun minus(that: Vector3) = Vector3(
 		this.x - that.x,
 		this.y - that.y,
 		this.z - that.z,
@@ -41,20 +41,20 @@ value class Vector3(val x: Float, val y: Float, val z: Float) {
 	 * @param that the vector with which to be dotted
 	 * @return the dot product
 	 **/
-	infix fun dot(that: Vector3) = this.x * that.x + this.y * that.y + this.z * that.z
+	inline infix fun dot(that: Vector3) = this.x * that.x + this.y * that.y + this.z * that.z
 
 	/**
 	 * computes the cross product of this vector with that vector
 	 * @param that the vector with which to be crossed
 	 * @return the cross product
 	 **/
-	infix fun cross(that: Vector3) = Vector3(
+	inline infix fun cross(that: Vector3) = Vector3(
 		this.y * that.z - this.z * that.y,
 		this.z * that.x - this.x * that.z,
 		this.x * that.y - this.y * that.x,
 	)
 
-	infix fun hadamard(that: Vector3) = Vector3(
+	inline infix fun hadamard(that: Vector3) = Vector3(
 		this.x * that.x,
 		this.y * that.y,
 		this.z * that.z,
@@ -64,30 +64,31 @@ value class Vector3(val x: Float, val y: Float, val z: Float) {
 	 * computes the square of the length of this vector
 	 * @return the length squared
 	 **/
-	fun lenSq() = x * x + y * y + z * z
+	inline fun lenSq() = x * x + y * y + z * z
 
 	/**
 	 * computes the length of this vector
 	 * @return the length
 	 **/
-	fun len() = sqrt(x * x + y * y + z * z)
+	inline fun len() = sqrt(x * x + y * y + z * z)
 
 	/**
 	 * @return the normalized vector
 	 **/
-	fun unit(): Vector3 {
+	inline fun unit(): Vector3 {
 		val m = len()
-		return if (m == 0f) NULL else this / m
+		val d = if (m == 0f) 1f else m
+		return Vector3(x / d, y / d, z / d)
 	}
 
-	operator fun times(that: Float) = Vector3(
+	inline operator fun times(that: Float) = Vector3(
 		this.x * that,
 		this.y * that,
 		this.z * that,
 	)
 
 	// computes division of this vector3 by a float
-	operator fun div(that: Float) = Vector3(
+	inline operator fun div(that: Float) = Vector3(
 		this.x / that,
 		this.y / that,
 		this.z / that,
@@ -103,4 +104,4 @@ value class Vector3(val x: Float, val y: Float, val z: Float) {
 	fun isNear(other: Vector3, maxError: Float = 1e-6f) = abs(x - other.x) <= maxError && abs(y - other.y) <= maxError && abs(z - other.z) <= maxError
 }
 
-operator fun Float.times(that: Vector3): Vector3 = that * this
+inline operator fun Float.times(that: Vector3): Vector3 = that * this

@@ -246,10 +246,15 @@ export function FloatingTooltip({
 >) {
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const [tooltipStyle, setTooltipStyle] = useState<TooltipPos | undefined>();
+  // The content is made only while it is needed: there are two tooltips for every tracker.
+  const [hovered, setHovered] = useState(false);
 
-  const onMouseEnter = () => {
-    if (!childRef.current || !tooltipRef.current)
-      throw new Error('invalid state');
+  const onMouseEnter = () => setHovered(true);
+
+  // Measured and placed before the browser paints it.
+  useLayoutEffect(() => {
+    if (!hovered || !childRef.current?.children[0] || !tooltipRef.current)
+      return;
 
     const childrenRect = childRef.current.children[0].getBoundingClientRect();
     const tooltipRect = tooltipRef.current.getBoundingClientRect();
@@ -264,15 +269,10 @@ export function FloatingTooltip({
         spacing ?? 20
       )
     );
-  };
+  }, [hovered]);
 
-  const onMouseLeave = () => {
-    if (!childRef.current || !tooltipRef.current)
-      throw new Error('invalid state');
-    setTooltipStyle(undefined);
-  };
-
-  const onResize = () => {
+  const hide = () => {
+    setHovered(false);
     setTooltipStyle(undefined);
   };
 
@@ -280,19 +280,19 @@ export function FloatingTooltip({
     if (childRef.current && childRef.current.children[0]) {
       const elem = childRef.current.children[0] as HTMLElement;
       elem.addEventListener('mouseenter', onMouseEnter);
-      elem.addEventListener('mouseleave', onMouseLeave);
+      elem.addEventListener('mouseleave', hide);
 
       return () => {
         elem.removeEventListener('mouseenter', onMouseEnter);
-        elem.removeEventListener('mouseleave', onMouseLeave);
+        elem.removeEventListener('mouseleave', hide);
       };
     }
   }, []);
 
   useLayoutEffect(() => {
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', hide);
     return () => {
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', hide);
     };
   }, []);
 
@@ -300,6 +300,8 @@ export function FloatingTooltip({
     if (!tooltipStyle) return { opacity: 0, top: 0 };
     return tooltipStyle;
   }, [tooltipStyle]);
+
+  if (!hovered) return null;
 
   return (
     <div
@@ -318,6 +320,8 @@ export function FloatingTooltip({
 }
 
 const TOOLTIP_DELAY = 500;
+/** How long the drawer slides out (Tailwind's `transition-all` takes 150 ms). */
+const DRAWER_CLOSE_MS = 300;
 
 interface DrawerStyle {
   bottom: number;
@@ -332,7 +336,10 @@ export function DrawerTooltip({
 }) {
   const touchTimestamp = useRef<number>(0);
   const touchTimeout = useRef<number>(0);
-  const drawerRef = useRef<HTMLDivElement | null>(null);
+  const closeTimeout = useRef<number>(0);
+  // The drawer is in the page only from the first touch until it has closed: every tracker has two, and
+  // each one covers the whole window.
+  const [mounted, setMounted] = useState(false);
   const [drawerStyle, setDrawerStyle] = useState<DrawerStyle | undefined>(
     undefined
   );
@@ -340,13 +347,16 @@ export function DrawerTooltip({
   const touchStart = () => {
     if (childRef.current && childRef.current.children[0]) {
       touchTimestamp.current = Date.now();
+      clearTimeout(closeTimeout.current);
+      setMounted(true);
       const elem = childRef.current.children[0] as HTMLElement;
       elem.classList.add(classNames('transition-all'));
       elem.classList.add(classNames('animate-pulse'));
       elem.classList.add(classNames('scale-[110%]'));
       elem.classList.add(classNames('duration-500'));
       if (elem.hasAttribute('disabled')) {
-        open();
+        // After the closed drawer was painted, so it slides in.
+        requestAnimationFrame(() => requestAnimationFrame(open));
       } else {
         touchTimeout.current = setTimeout(() => {
           open();
@@ -383,16 +393,17 @@ export function DrawerTooltip({
   };
 
   const open = () => {
-    if (drawerStyle) return;
     clearEffect();
-
-    if (!drawerRef.current) throw new Error('invalid state');
-
     setDrawerStyle({ bottom: 0 });
   };
 
   const close = () => {
     setDrawerStyle(undefined);
+    clearTimeout(closeTimeout.current);
+    closeTimeout.current = setTimeout(
+      () => setMounted(false),
+      DRAWER_CLOSE_MS
+    ) as unknown as number;
   };
 
   useLayoutEffect(() => {
@@ -412,10 +423,13 @@ export function DrawerTooltip({
         elem.removeEventListener('touchend', touchEnd);
         elem.removeEventListener('touchcancel', touchEnd);
         clearTimeout(touchTimeout.current);
+        clearTimeout(closeTimeout.current);
       };
     }
   }, []);
   // FIXME: Completely broken not sure why. Will be solved when tooltips on mobile actually work
+
+  if (!mounted) return null;
 
   return (
     <>
@@ -433,10 +447,7 @@ export function DrawerTooltip({
         )}
         style={drawerStyle}
       >
-        <div
-          className="bg-background-60 rounded-t-lg border-background-40 border-t-2"
-          ref={drawerRef}
-        >
+        <div className="bg-background-60 rounded-t-lg border-background-40 border-t-2">
           <div className="h-12 rounded-t-lg relative flex justify-center items-center">
             <Typography variant="section-title" textAlign="text-center">
               Pro tip

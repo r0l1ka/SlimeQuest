@@ -50,11 +50,6 @@ export function SettingsSidebar() {
         <div className="flex flex-col gap-2">
           <SettingsLink
             to="/settings/trackers"
-            scrollTo="steamvr"
-            id="settings-sidebar-steamvr"
-          />
-          <SettingsLink
-            to="/settings/trackers"
             scrollTo="stayaligned"
             id="settings-sidebar-stay_aligned"
           />
@@ -128,10 +123,6 @@ export function SettingsSidebar() {
           <Typography variant="section-title" id="settings-sidebar-utils" />
           <div className="flex flex-col gap-2">
             <SettingsLink to="/settings/serial" id="settings-sidebar-serial" />
-            <SettingsLink
-              to="/settings/firmware-tool"
-              id="settings-sidebar-firmware-tool"
-            />
             <SettingsLink to="/onboarding/home" id="navbar-onboarding" />
             {vrcConfigState?.isSupported && (
               <SettingsLink

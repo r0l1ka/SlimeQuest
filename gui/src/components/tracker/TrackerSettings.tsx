@@ -12,10 +12,11 @@ import {
   ImuType,
   MagnetometerStatus,
   RpcMessage,
+  TrackerDataT,
   TrackerDataType,
 } from 'solarxr-protocol';
 import { useDebouncedEffect } from '@/hooks/timeout';
-import { useTrackerFromId } from '@/hooks/tracker';
+import { useLiveValue, useTrackerFromId } from '@/hooks/tracker';
 import { useWebsocketAPI } from '@/hooks/websocket-api';
 import {
   MountingOrientationDegreesToQuatT,
@@ -31,6 +32,8 @@ import { Input } from '@/components/commons/Input';
 import { Typography } from '@/components/commons/Typography';
 import { MountingSelectionMenu } from '@/components/onboarding/pages/mounting/MountingSelectionMenu';
 import { IMUVisualizerWidget } from '@/components/widgets/IMUVisualizerWidget';
+import { TrackerHotspotCard } from '@/components/slimequest/HotspotDevices';
+import { TrackerModelPicker } from '@/components/slimequest/tracker-models/TrackerModelPicker';
 import { SingleTrackerBodyAssignmentMenu } from './SingleTrackerBodyAssignmentMenu';
 import { TrackerCard } from './TrackerCard';
 import { Quaternion } from 'three';
@@ -51,6 +54,29 @@ const rotationsLabels: [Quaternion, string][] = [
   [rotationToQuatMap.FRONT_LEFT, 'tracker-rotation-front_left'],
   [rotationToQuatMap.FRONT_RIGHT, 'tracker-rotation-front_right'],
 ];
+
+/** On its own: the counters change with every update, the page doesn't have to. */
+function PacketCounts({ tracker }: { tracker: TrackerDataT }) {
+  const status = useLiveValue(tracker, ({ device }) => device?.hardwareStatus);
+  if (status?.packetsReceived === null) return null;
+
+  return (
+    <>
+      <div className="flex justify-between">
+        <Typography id="tracker-infos-packet_loss" />
+        <Typography>{((status?.packetLoss ?? 0) * 100).toFixed(0)}%</Typography>
+      </div>
+      <div className="flex justify-between">
+        <Typography id="tracker-infos-packets_lost" />
+        <Typography>{`${status?.packetsLost ?? 0}`}</Typography>
+      </div>
+      <div className="flex justify-between">
+        <Typography id="tracker-infos-packets_received" />
+        <Typography>{`${status?.packetsReceived ?? 0}`}</Typography>
+      </div>
+    </>
+  );
+}
 
 export function TrackerSettingsPage() {
   const { l10n } = useLocalization();
@@ -295,6 +321,8 @@ export function TrackerSettingsPage() {
             </div>
           )}
 
+          {/* SlimeQuest: the tracker's connection to the headset's hotspot */}
+          <TrackerHotspotCard device={tracker?.device ?? null} />
           <div className="flex flex-col bg-background-70 p-3 rounded-lg gap-2 overflow-x-auto">
             <div className="flex justify-between">
               <Typography>
@@ -381,40 +409,20 @@ export function TrackerSettingsPage() {
                 {tracker?.device?.hardwareInfo?.networkProtocolVersion || '--'}
               </Typography>
             </div>
-            {tracker?.device?.hardwareStatus?.packetsReceived !== null && (
-              <>
-                <div className="flex justify-between">
-                  <Typography>
-                    {l10n.getString('tracker-infos-packet_loss')}
-                  </Typography>
-                  <Typography>
-                    {(
-                      (tracker?.device?.hardwareStatus?.packetLoss ?? 0) * 100
-                    ).toFixed(0)}
-                    %
-                  </Typography>
-                </div>
-                <div className="flex justify-between">
-                  <Typography>
-                    {l10n.getString('tracker-infos-packets_lost')}
-                  </Typography>
-                  <Typography>
-                    {tracker?.device?.hardwareStatus?.packetsLost ?? '0'}
-                  </Typography>
-                </div>
-                <div className="flex justify-between">
-                  <Typography>
-                    {l10n.getString('tracker-infos-packets_received')}
-                  </Typography>
-                  <Typography>
-                    {tracker?.device?.hardwareStatus?.packetsReceived ?? '0'}
-                  </Typography>
-                </div>
-              </>
-            )}
+            {tracker && <PacketCounts tracker={tracker.tracker} />}
           </div>
           {tracker?.tracker && (
-            <IMUVisualizerWidget tracker={tracker?.tracker} />
+            <IMUVisualizerWidget
+              tracker={tracker?.tracker}
+              device={tracker?.device}
+            />
+          )}
+          {/* SlimeQuest: which 3D model this tracker shows */}
+          {tracker?.tracker && (
+            <TrackerModelPicker
+              tracker={tracker.tracker}
+              device={tracker.device}
+            />
           )}
         </div>
         <div className="flex flex-col flex-grow  bg-background-70 rounded-lg p-5 gap-3">

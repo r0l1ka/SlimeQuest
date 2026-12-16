@@ -20,7 +20,7 @@ export function SettingSelectorMobile() {
     [
       {
         label: l10n.getString('settings-sidebar-general'),
-        value: { url: '/settings/trackers', scrollTo: 'steamvr' },
+        value: { url: '/settings/trackers', scrollTo: 'stayaligned' },
       },
       {
         label: l10n.getString('settings-sidebar-interface'),
@@ -41,10 +41,6 @@ export function SettingSelectorMobile() {
       {
         label: l10n.getString('settings-sidebar-serial'),
         value: { url: '/settings/serial' },
-      },
-      {
-        label: l10n.getString('settings-sidebar-firmware-tool'),
-        value: { url: '/settings/firmware-tool' },
       },
       ...(vrcConfigState?.isSupported
         ? [

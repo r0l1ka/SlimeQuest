@@ -1,5 +1,11 @@
 import { createContext, useEffect, useState } from 'react';
-import { HashRouter as Router, Outlet, Route, Routes } from 'react-router-dom';
+import {
+  HashRouter as Router,
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+} from 'react-router-dom';
 import { Home } from './components/home/Home';
 import { MainLayout } from './components/MainLayout';
 import { AppContextProvider } from './components/providers/AppContext';
@@ -17,7 +23,6 @@ import { AutomaticProportionsPage } from './components/onboarding/pages/body-pro
 import { ManualProportionsPage } from './components/onboarding/pages/body-proportions/ManualProportions';
 import { ConnectTrackersPage } from './components/onboarding/pages/ConnectTracker';
 import { HomePage } from './components/onboarding/pages/Home';
-import { ErrorCollectingConsentPage } from './components/onboarding/pages/ErrorCollectingConsent';
 import { AutomaticMountingPage } from './components/onboarding/pages/mounting/AutomaticMounting';
 import { ManualMountingPage } from './components/onboarding/pages/mounting/ManualMounting';
 import { TrackersAssignPage } from './components/onboarding/pages/trackers-assign/TrackerAssignment';
@@ -37,7 +42,6 @@ import { useBreakpoint } from './hooks/breakpoint';
 import { VRModePage } from './components/vr-mode/VRModePage';
 import { InterfaceSettings } from './components/settings/pages/InterfaceSettings';
 import { error, log } from './utils/logging';
-import { FirmwareToolSettings } from './components/firmware-tool/FirmwareTool';
 import { AppLayout } from './AppLayout';
 import { Preload } from './components/Preload';
 import { UnknownDeviceModal } from './components/UnknownDeviceModal';
@@ -47,15 +51,28 @@ import { ScaledProportionsPage } from './components/onboarding/pages/body-propor
 import { AdvancedSettings } from './components/settings/pages/AdvancedSettings';
 import { FirmwareUpdate } from './components/firmware-update/FirmwareUpdate';
 import { ConnectionLost } from './components/onboarding/pages/ConnectionLost';
+import { SlimeQuestPage } from './components/slimequest/SlimeQuestPage';
+import { HotspotPage } from './components/slimequest/HotspotSettings';
+import { HotspotDevicesPage } from './components/slimequest/HotspotDevices';
+import { InformationPage } from './components/slimequest/InformationPage';
+import { ReconnectingBar } from './components/slimequest/ReconnectingBar';
+import { FbtModulePage, QuestFbtPage } from './components/slimequest/QuestFbtPage';
+import {
+  SlimeQuestSettingsPage,
+  SlimeQuestSettingsLayout,
+} from './components/slimequest/SlimeQuestSettings';
+import { TrackerModelsPage } from './components/slimequest/tracker-models/TrackerModelsPage';
+import {
+  FinishStep,
+  StreamingStep,
+  SystemMenuStep,
+} from './components/slimequest/OnboardingSteps';
 import { VRCWarningsPage } from './components/vrc/VRCWarningsPage';
 import { StayAlignedSetup } from './components/onboarding/pages/stay-aligned/StayAlignedSetup';
 import { TrackingChecklistProvider } from './components/tracking-checklist/TrackingChecklistProvider';
 import { HomeScreenSettings } from './components/settings/pages/HomeScreenSettings';
 import { ChecklistPage } from './components/tracking-checklist/TrackingChecklist';
 import { QuizSlimeSetQuestion } from './components/onboarding/pages/quiz/SlimeSetQuestion';
-import { QuizUsageQuestion } from './components/onboarding/pages/quiz/UsageQuestion';
-import { QuizRuntimeQuestion } from './components/onboarding/pages/quiz/RuntimeQuestion';
-import { QuizMocapPosQuestion } from './components/onboarding/pages/quiz/MocapPreferencesQuestions';
 import { ElectronContextC, provideElectron } from './hooks/electron';
 import { AppLocalizationProvider } from './i18n/config';
 import { openUrl } from './hooks/crossplatform';
@@ -85,6 +102,75 @@ function Layout() {
             element={
               <MainLayout isMobile={isMobile} full>
                 <Home />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/slimequest"
+            element={
+              <MainLayout isMobile={isMobile}>
+                <SlimeQuestPage />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/slimequest/hotspot"
+            element={
+              <MainLayout isMobile={isMobile}>
+                <HotspotPage />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/slimequest/hotspot/devices"
+            element={
+              <MainLayout isMobile={isMobile}>
+                <HotspotDevicesPage />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/slimequest/settings"
+            element={
+              <SlimeQuestSettingsLayout>
+                <SlimeQuestSettingsPage />
+              </SlimeQuestSettingsLayout>
+            }
+          />
+          {/* Old addresses of the settings tabs */}
+          <Route
+            path="/slimequest/settings/*"
+            element={<Navigate to="/slimequest/settings" replace />}
+          />
+          <Route
+            path="/slimequest/status"
+            element={
+              <MainLayout isMobile={isMobile}>
+                <InformationPage />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/slimequest/models"
+            element={
+              <MainLayout isMobile={isMobile}>
+                <TrackerModelsPage />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/slimequest/questfbt"
+            element={
+              <MainLayout isMobile={isMobile}>
+                <QuestFbtPage />
+              </MainLayout>
+            }
+          />
+          <Route
+            path="/slimequest/questfbt/moduleslist/:author/:name"
+            element={
+              <MainLayout isMobile={isMobile}>
+                <FbtModulePage />
               </MainLayout>
             }
           />
@@ -136,7 +222,6 @@ function Layout() {
               </SettingsLayout>
             }
           >
-            <Route path="firmware-tool" element={<FirmwareToolSettings />} />
             <Route path="trackers" element={<GeneralSettings />} />
             <Route path="serial" element={<Serial />} />
             <Route path="osc/router" element={<OSCRouterSettings />} />
@@ -155,17 +240,9 @@ function Layout() {
             }
           >
             <Route path="home" element={<HomePage />} />
-            <Route
-              path="error-collecting-consent"
-              element={<ErrorCollectingConsentPage />}
-            />
             <Route path="wifi-creds" element={<WifiCredsPage />} />
             <Route path="quiz/slime-set" element={<QuizSlimeSetQuestion />} />
-            <Route path="quiz/usage" element={<QuizUsageQuestion />} />
-            <Route path="quiz/runtime" element={<QuizRuntimeQuestion />} />
-            <Route path="quiz/mocap-pos" element={<QuizMocapPosQuestion />} />
             <Route path="dongle" element={<DonglePage />} />
-            <Route path="firmware-tool" element={<FirmwareToolSettings />} />
             <Route path="connect-trackers" element={<ConnectTrackersPage />} />
             <Route path="trackers-assign" element={<TrackersAssignPage />} />
             <Route path="mounting/choose" element={<MountingChoose />} />
@@ -184,6 +261,10 @@ function Layout() {
               element={<ScaledProportionsPage />}
             />
             <Route path="stay-aligned" element={<StayAlignedSetup />} />
+            {/* SlimeQuest: one setup wizard. These steps replace SlimeVR's usage questions. */}
+            <Route path="streaming" element={<StreamingStep />} />
+            <Route path="system-menu" element={<SystemMenuStep />} />
+            <Route path="finish" element={<FinishStep />} />
           </Route>
           <Route path="*" element={<TopBar />} />
         </Route>
@@ -308,8 +389,13 @@ export default function App() {
                     <VersionContext.Provider value={updateFound}>
                       <div className="h-full w-full text-standard bg-background-80 text-background-10">
                         <Preload />
-                        {!websocketAPI.isConnected && <ConnectionLost />}
-                        {websocketAPI.isConnected && <Layout />}
+                        {/* SlimeQuest: while a lost connection is retried quietly, the app stays
+                            on screen with a "reconnecting" bar (see RECONNECT_GRACE_MS). */}
+                        {!websocketAPI.isConnected &&
+                          !websocketAPI.isReconnecting && <ConnectionLost />}
+                        {(websocketAPI.isConnected ||
+                          websocketAPI.isReconnecting) && <Layout />}
+                        {websocketAPI.isReconnecting && <ReconnectingBar />}
                       </div>
                     </VersionContext.Provider>
                   </TrackingChecklistProvider>

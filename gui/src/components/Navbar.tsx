@@ -9,6 +9,7 @@ import { useBreakpoint } from '@/hooks/breakpoint';
 import { HomeIcon } from './commons/icon/HomeIcon';
 import { SkiIcon } from './commons/icon/SkiIcon';
 import { WifiIcon } from './commons/icon/WifiIcon';
+import { SlimeQuestIcon } from './slimequest/SlimeQuestIcon';
 
 export function NavButton({
   to,
@@ -94,14 +95,24 @@ export function MainLinks() {
       >
         {l10n.getString('navbar-body_proportions')}
       </NavButton>
+      {/* SlimeQuest: the tab only shows a placeholder for the tracker setup guide (ConnectTracker.tsx) */}
       <NavButton
-        to="/onboarding/wifi-creds"
+        to="/onboarding/connect-trackers"
         icon={<WifiIcon value={1} disabled variant="navbar" />}
         state={{ alonePage: true }}
       >
         {l10n.getString('navbar-connect_trackers')}
       </NavButton>
     </>
+  );
+}
+
+function SlimeQuestLink() {
+  const { l10n } = useLocalization();
+  return (
+    <NavButton to="/slimequest" match="/slimequest/*" icon={<SlimeQuestIcon />}>
+      {l10n.getString('navbar-slimequest')}
+    </NavButton>
   );
 }
 
@@ -112,16 +123,19 @@ export function Navbar() {
   return isMobile ? (
     <div className="flex flex-row justify-around px-2 pt-2 bg-background-80 gap-2">
       <MainLinks />
+      <SlimeQuestLink />
     </div>
   ) : (
     <div className="flex flex-col h-full p-2 gap-2">
       <div className="flex flex-col flex-grow gap-2">
         <MainLinks />
       </div>
+      {/* SlimeQuest: our tab sits right above Settings */}
+      <SlimeQuestLink />
       <NavButton
         to="/settings/trackers"
         match="/settings/*"
-        state={{ scrollTo: 'steamvr' }}
+        state={{ scrollTo: 'stayaligned' }}
         icon={<GearIcon />}
       >
         {l10n.getString('navbar-settings')}

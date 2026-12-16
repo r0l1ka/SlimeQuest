@@ -60,6 +60,13 @@ class TrackersUDPServer(private val port: Int, name: String, private val tracker
 	private lateinit var socket: DatagramSocket
 	private var lastKeepup = System.currentTimeMillis()
 
+	/**
+	 * The longest this thread went without taking a turn, in ms, since someone set it to 0. Waiting for a
+	 * packet ends after 250 ms, so more than that means the thread itself was held up, not the network.
+	 */
+	@Volatile
+	var longestTurnMs = 0L
+
 	private fun setUpNewConnection(handshakePacket: DatagramPacket, handshake: UDPPacket3Handshake) {
 		LogManager.info("[TrackerServer] Handshake received from ${handshakePacket.address}:${handshakePacket.port}")
 		val addr = handshakePacket.address
@@ -298,8 +305,12 @@ class TrackersUDPServer(private val port: Int, name: String, private val tracker
 		try {
 			socket = DatagramSocket(port)
 			var prevPacketTime = System.currentTimeMillis()
+			var lastTurn = System.nanoTime()
 			socket.soTimeout = 250
 			while (true) {
+				val turn = System.nanoTime()
+				longestTurnMs = maxOf(longestTurnMs, (turn - lastTurn) / 1_000_000)
+				lastTurn = turn
 				var received: DatagramPacket? = null
 				try {
 					val hasActiveTrackers = connections.any { it.trackers.size > 0 }

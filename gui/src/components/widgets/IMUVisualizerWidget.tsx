@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { TrackerDataT } from 'solarxr-protocol';
-import { useTracker } from '@/hooks/tracker';
+import { DeviceDataT, TrackerDataT } from 'solarxr-protocol';
+import { useLiveTracker, useTracker } from '@/hooks/tracker';
 import { Typography } from '@/components/commons/Typography';
 import { formatVector3 } from '@/utils/formatting';
 import {
@@ -19,16 +19,24 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader';
 import { Button } from '@/components/commons/Button';
 import { QuatObject } from '@/maths/quaternion';
 import { useLocalization } from '@fluent/react';
 import { Vector3Object, Vector3FromVec3fT } from '@/maths/vector3';
 import { ErrorBoundary } from 'react-error-boundary';
 import { StayAlignedInfo } from '@/components/stay-aligned/StayAlignedInfo';
+// SlimeQuest: trackers can show their own 3D model (tracker model library)
+import {
+  BatteryView,
+  loadTrackerModel,
+} from '@/components/slimequest/tracker-models/ModelViewer';
+import {
+  modelSignature,
+  ResolvedModel,
+  useTrackerModelFor,
+} from '@/components/slimequest/tracker-models/store';
 
 const GROUND_COLOR = '#4444aa';
-const MODEL_SCALE = 6.5;
 const CANVAS_HEIGHT = 200;
 
 // Three.js context - isolated from React
@@ -39,14 +47,14 @@ type IMUVisualizerContext = {
   trackerGroup: Group;
   accelArrow: ArrowHelper;
   magArrow: ArrowHelper;
-  animationId: number | null;
   update: (quat: QuatObject, vec: Vector3Object, mag: Vector3Object) => void;
   dispose: () => void;
 };
 
 async function initializeIMUVisualizer(
   canvas: HTMLCanvasElement,
-  modelPath: string
+  model: ResolvedModel,
+  battery: BatteryView | null
 ): Promise<IMUVisualizerContext> {
   const scene = new Scene();
 
@@ -73,13 +81,7 @@ async function initializeIMUVisualizer(
   const trackerGroup = new Group();
   scene.add(trackerGroup);
 
-  const loader = new GLTFLoader();
-  const gltf = await loader.loadAsync(modelPath);
-  const modelGroup = new Group();
-  modelGroup.scale.setScalar(MODEL_SCALE);
-  modelGroup.rotation.x = Math.PI / 2;
-  modelGroup.add(gltf.scene);
-  trackerGroup.add(modelGroup);
+  trackerGroup.add(await loadTrackerModel(model, undefined, { battery }));
 
   const axesHelper = new AxesHelper(10);
   trackerGroup.add(axesHelper);
@@ -113,12 +115,15 @@ async function initializeIMUVisualizer(
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
 
+  // SlimeQuest: draws only when there is something new (10 times a second), not in every frame.
   let animationId: number | null = null;
-  const animate = () => {
-    animationId = requestAnimationFrame(animate);
-    renderer.render(scene, camera);
+  const draw = () => {
+    animationId ??= requestAnimationFrame(() => {
+      animationId = null;
+      renderer.render(scene, camera);
+    });
   };
-  animate();
+  draw();
 
   const update = (quat: QuatObject, vec: Vector3Object, mag: Vector3Object) => {
     trackerGroup.quaternion.set(quat.x, quat.y, quat.z, quat.w);
@@ -143,6 +148,7 @@ async function initializeIMUVisualizer(
     } else {
       magArrow.removeFromParent();
     }
+    draw();
   };
 
   const dispose = () => {
@@ -162,7 +168,6 @@ async function initializeIMUVisualizer(
     trackerGroup,
     accelArrow,
     magArrow,
-    animationId,
     update,
     dispose,
   };
@@ -173,11 +178,13 @@ function IMUVisualizerCanvas({
   vec,
   mag,
   model,
+  battery,
 }: {
   quat: QuatObject;
   vec: Vector3Object;
   mag: Vector3Object;
-  model: string;
+  model: ResolvedModel;
+  battery: BatteryView | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const contextRef = useRef<IMUVisualizerContext | null>(null);
@@ -188,7 +195,7 @@ function IMUVisualizerCanvas({
 
     let mounted = true;
 
-    initializeIMUVisualizer(canvasRef.current, model)
+    initializeIMUVisualizer(canvasRef.current, model, battery)
       .then((ctx) => {
         if (mounted) {
           contextRef.current = ctx;
@@ -208,7 +215,7 @@ function IMUVisualizerCanvas({
       contextRef.current?.dispose();
       contextRef.current = null;
     };
-  }, [model]);
+  }, [modelSignature(model), battery ? JSON.stringify(battery) : '']);
 
   useEffect(() => {
     contextRef.current?.update(quat, vec, mag);
@@ -231,13 +238,28 @@ function IMUVisualizerCanvas({
   );
 }
 
-export function IMUVisualizerWidget({ tracker }: { tracker: TrackerDataT }) {
+export function IMUVisualizerWidget({
+  tracker: listed,
+  device,
+}: {
+  tracker: TrackerDataT;
+  device?: DeviceDataT | null;
+}) {
   const { l10n } = useLocalization();
+  const { tracker } = useLiveTracker(listed);
   const [enabled, setEnabled] = useState(false);
-  const isExtension = useMemo(
-    () => (tracker.trackerId?.trackerNum ?? 0) > 0,
-    [tracker]
+  const { model: trackerModel, battery: batteryPlacement } = useTrackerModelFor(
+    listed,
+    device
   );
+  // SlimeQuest: the battery indicator shows this tracker's real charge.
+  const charge = device?.hardwareStatus?.batteryPctEstimate;
+  const battery: BatteryView | null = batteryPlacement
+    ? {
+        placement: batteryPlacement,
+        level: charge != null ? Math.min(Math.max(charge / 100, 0), 1) : 1,
+      }
+    : null;
 
   useEffect(() => {
     const state = localStorage.getItem('modelPreview');
@@ -267,11 +289,6 @@ export function IMUVisualizerWidget({ tracker }: { tracker: TrackerDataT }) {
   const mag = useMemo(
     () => tracker?.rawMagneticVector || { x: 0, y: 0, z: 0 },
     [tracker?.rawMagneticVector]
-  );
-
-  const model = useMemo(
-    () => (isExtension ? '/models/extension.gltf' : '/models/tracker.gltf'),
-    [isExtension]
   );
 
   return (
@@ -361,12 +378,15 @@ export function IMUVisualizerWidget({ tracker }: { tracker: TrackerDataT }) {
               </Typography>
             }
           >
-            <IMUVisualizerCanvas
-              quat={quat}
-              vec={vec}
-              mag={mag}
-              model={model}
-            />
+            {trackerModel && (
+              <IMUVisualizerCanvas
+                quat={quat}
+                vec={vec}
+                mag={mag}
+                model={trackerModel}
+                battery={battery}
+              />
+            )}
           </ErrorBoundary>
         </>
       )}

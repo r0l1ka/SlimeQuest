@@ -9,7 +9,7 @@ import {
 } from 'solarxr-protocol';
 import { useWebsocketAPI } from './websocket-api';
 import { useAtomValue } from 'jotai';
-import { assignedTrackersAtom, serverGuardsAtom } from '@/store/app-store';
+import { assignedBodyPartsAtom, serverGuardsAtom } from '@/store/app-store';
 import { FEET_BODY_PARTS, FINGER_BODY_PARTS } from './body-parts';
 import { useLocaleConfig } from '@/i18n/config';
 import * as Sentry from '@sentry/react';
@@ -128,15 +128,9 @@ export function useReset(
   let disabled = status === 'counting';
   let error = null;
   if (options.type === ResetType.Mounting && options.group !== 'default') {
-    const assignedTrackers = useAtomValue(assignedTrackersAtom);
+    const assignedParts = useAtomValue(assignedBodyPartsAtom);
 
-    if (
-      !assignedTrackers.some(
-        ({ tracker }) =>
-          tracker.info?.bodyPart &&
-          BODY_PARTS_GROUPS[options.group].includes(tracker.info?.bodyPart)
-      )
-    ) {
+    if (!BODY_PARTS_GROUPS[options.group].some((part) => assignedParts.has(part))) {
       disabled = true;
       error = `reset-error-no_${options.group}_tracker`;
     }

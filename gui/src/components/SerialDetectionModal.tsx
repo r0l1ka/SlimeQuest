@@ -56,7 +56,6 @@ export function SerialDetectionModal() {
         ![
           '/settings/serial',
           '/onboarding/connect-trackers',
-          '/settings/firmware-tool',
         ].includes(pathname) &&
         device?.type !== SerialDeviceType.HID_RECEIVER
       ) {

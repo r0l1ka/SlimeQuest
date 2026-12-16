@@ -1,6 +1,6 @@
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
 
-import { useMemo, useEffect, useState, useRef, useLayoutEffect } from 'react';
+import { useEffect, useState, useRef, useLayoutEffect } from 'react';
 import {
   BoneKind,
   createChildren,
@@ -23,13 +23,15 @@ import classNames from 'classnames';
 import { useLocalization } from '@fluent/react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Typography } from '@/components/commons/Typography';
-import { useAtomValue } from 'jotai';
-import { bonesAtom } from '@/store/app-store';
+import { useStore } from 'jotai';
+import { bonesAtom, bonesViewersAtom } from '@/store/app-store';
 import { useConfig } from '@/hooks/config';
 import { Tween } from '@tweenjs/tween.js';
 import { EyeIcon } from '@/components/commons/icon/EyeIcon';
 
 const GROUND_COLOR = '#2c2c6b';
+/** A frame is asked for this long before it is due, so it isn't late by a whole frame of the display. */
+const FRAME_MARGIN_MS = 10;
 
 // Just need to know the length of the total body, so don't need right legs
 const Y_PARTS = [
@@ -58,7 +60,7 @@ function initializePreview(
   canvas: HTMLCanvasElement,
   skeleton: (BoneKind | Bone)[]
 ) {
-  let lastRenderTimeRef = 0;
+  let visible = true;
   let frameInterval = 0;
 
   const views: SkeletonPreviewView[] = [];
@@ -166,15 +168,25 @@ function initializePreview(
     });
   };
 
-  let animationFrameId: number;
+  // Asks for a frame only when the next one is due: an unused request makes the browser go through the whole
+  // page as well, at the full rate of the display.
+  let animationFrameId = 0;
+  let timerId: ReturnType<typeof setTimeout> | undefined;
   const animate = (currentTime: number) => {
-    animationFrameId = requestAnimationFrame(animate);
-
-    const now = performance.now();
-    const elapsed = now - lastRenderTimeRef;
-    if (elapsed < frameInterval) return;
     render(currentTime);
-    lastRenderTimeRef = now - (elapsed % frameInterval);
+    schedule();
+  };
+  const schedule = () => {
+    timerId = setTimeout(
+      () => {
+        animationFrameId = requestAnimationFrame(animate);
+      },
+      Math.max(0, frameInterval - FRAME_MARGIN_MS)
+    );
+  };
+  const stopDrawing = () => {
+    clearTimeout(timerId);
+    cancelAnimationFrame(animationFrameId);
   };
 
   animationFrameId = requestAnimationFrame(animate);
@@ -204,6 +216,13 @@ function initializePreview(
       if (!renderer) return;
       renderer.setSize(width, height);
     },
+    /** Nothing is drawn while the preview can't be seen (the checklist covers it, it is scrolled away). */
+    setVisible: (value: boolean) => {
+      if (value === visible) return;
+      visible = value;
+      stopDrawing();
+      if (visible) animationFrameId = requestAnimationFrame(animate);
+    },
     setFrameInterval: (interval: number) => {
       frameInterval = interval;
     },
@@ -227,7 +246,7 @@ function initializePreview(
       }
     },
     destroy: () => {
-      cancelAnimationFrame(animationFrameId);
+      stopDrawing();
       skeletonHelper.dispose();
       if (!renderer) return;
       renderer.dispose();
@@ -310,24 +329,62 @@ function SkeletonVisualizer({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const resizeObserver = useRef(new ResizeObserver(([e]) => onResize(e)));
-  const _bones = useAtomValue(bonesAtom);
+  const store = useStore();
+  const [visible, setVisible] = useState(false);
+  const built = useRef<{ context: PreviewContext; size: number }>();
 
-  const bones = useMemo(() => {
-    return new Map(_bones.map((b) => [b.bodyPart, b]));
-  }, [_bones]);
+  // The bones go to the preview directly: they come 30 to 40 times a second, too often for React.
+  useEffect(() => {
+    if (disabled || !visible) return;
+    const update = () => {
+      const context = previewContext.current;
+      if (!context) return;
+      const bones = new Map(store.get(bonesAtom).map((b) => [b.bodyPart, b]));
+      const { current } = built;
+      if (
+        bones.size > 0 &&
+        (current?.context !== context || current.size !== bones.size)
+      ) {
+        context.rebuildSkeleton(createChildren(bones, BoneKind.root), bones);
+        built.current = { context, size: bones.size };
+      }
+      context.updatesBones(bones);
+    };
+    update();
+    const stop = store.sub(bonesAtom, update);
+    store.set(bonesViewersAtom, (viewers) => viewers + 1);
+    return () => {
+      stop();
+      store.set(bonesViewersAtom, (viewers) => viewers - 1);
+    };
+  }, [store, disabled, visible]);
 
   useEffect(() => {
-    if (bones.size === 0) return;
-    const context = previewContext.current;
-    if (!context || disabled) return;
-    context.rebuildSkeleton(createChildren(bones, BoneKind.root), bones);
-  }, [bones.size, disabled]);
-
-  useEffect(() => {
-    const context = previewContext.current;
-    if (!context || disabled) return;
-    context.updatesBones(bones);
-  }, [bones, disabled]);
+    if (disabled || !containerRef.current) return;
+    // Closing the preview makes its height 0, which still counts as "in view": the size is checked as well.
+    let inView = false;
+    let hasSize = false;
+    const update = () => {
+      const shown = inView && hasSize;
+      previewContext.current?.setVisible(shown);
+      setVisible(shown);
+    };
+    const viewObserver = new IntersectionObserver((entries) => {
+      inView = entries[entries.length - 1].isIntersecting;
+      update();
+    });
+    const sizeObserver = new ResizeObserver(([{ contentRect }]) => {
+      hasSize = contentRect.width * contentRect.height > 0;
+      update();
+    });
+    viewObserver.observe(containerRef.current);
+    sizeObserver.observe(containerRef.current);
+    return () => {
+      viewObserver.disconnect();
+      sizeObserver.disconnect();
+      setVisible(false);
+    };
+  }, [disabled]);
 
   const onResize = (e: ResizeObserverEntry) => {
     const context = previewContext.current;
@@ -357,7 +414,10 @@ function SkeletonVisualizer({
 
     previewContext.current = initializePreview(
       canvasRef.current,
-      createChildren(bones, BoneKind.root)
+      createChildren(
+        new Map(store.get(bonesAtom).map((b) => [b.bodyPart, b])),
+        BoneKind.root
+      )
     );
     if (!config?.devSettings.fastDataFeed)
       previewContext.current.setFrameInterval(1000 / LOW_FRAMERATE);

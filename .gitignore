@@ -53,3 +53,19 @@ vrconfig.yml.tmp
 
 # Nixos
 .bin/
+
+# SlimeQuest: local desktop server sandbox (config and logs for trying the GUI on a PC)
+.dev-server/
+
+# SlimeQuest: users' own tracker models are imported in the app, never kept in the repo
+*.stl
+*.3mf
+
+# SlimeQuest: personal notes and settings of the assistant, only on this PC
+/CLAUDE.md
+/.claude/
+/Next.txt
+/Small-next-tasklist.txt
+/docs/PLAN.md
+/docs/SYSTEM-RESEARCH.md
+/docs/QUESTFBT-ARCHITECTURE.md

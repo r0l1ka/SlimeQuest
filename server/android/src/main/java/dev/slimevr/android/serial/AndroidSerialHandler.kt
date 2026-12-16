@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbManager
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialPort
@@ -38,7 +37,7 @@ class SerialPortWrapper(val port: UsbSerialPort) : SlimeSerialPort() {
 		get() = port.device.productId
 }
 
-class AndroidSerialHandler(val activity: AppCompatActivity) :
+class AndroidSerialHandler(private val context: Context) :
 	SerialHandler(),
 	SerialInputOutputManager.Listener {
 
@@ -46,7 +45,7 @@ class AndroidSerialHandler(val activity: AppCompatActivity) :
 
 	private val listeners: MutableList<SerialListener> = CopyOnWriteArrayList()
 	private var lastKnownPorts = setOf<SerialPortWrapper>()
-	private val manager = activity.getSystemService(Context.USB_SERVICE) as UsbManager
+	private val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
 	private var currentPort: SerialPortWrapper? = null
 	private var requestingPermission: String = ""
 	private var readBuffer: StringBuilder = StringBuilder(1024)
@@ -84,7 +83,7 @@ class AndroidSerialHandler(val activity: AppCompatActivity) :
 
 		// Listen for USB device attach/detach
 		ContextCompat.registerReceiver(
-			activity,
+			context,
 			usbReceiver,
 			intentFilter,
 			ContextCompat.RECEIVER_NOT_EXPORTED,
@@ -182,7 +181,7 @@ class AndroidSerialHandler(val activity: AppCompatActivity) :
 		if (!manager.hasPermission(newPort.port.device)) {
 			val flags = PendingIntent.FLAG_IMMUTABLE
 			val usbPermissionIntent = PendingIntent.getBroadcast(
-				activity,
+				context,
 				0,
 				Intent(ACTION_USB_PERMISSION),
 				flags,

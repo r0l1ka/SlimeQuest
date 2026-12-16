@@ -663,56 +663,46 @@ class LegTweaksBuffer @Suppress("ktlint") constructor() {
 
 	// perform a gradient descent to find the force vectors that best match the
 	// acceleration of the com
+	// (plain floats: with Vector3 this one function made a quarter of all the garbage of the server)
 	private fun findForceVectors(leftFootForceInit: Vector3, rightFootForceInit: Vector3): List<Vector3> {
-		var leftFootForce: Vector3 = leftFootForceInit
-		var rightFootForce: Vector3 = rightFootForceInit
 		val iterations = 100
-		val stepSize = 0.01f
-		// set up the temporary variables
-		var tempLeftFootForce1: Vector3
-		var tempLeftFootForce2: Vector3
-		var tempRightFootForce1: Vector3
-		var tempRightFootForce2: Vector3
-		var error: Vector3
-		var error1: Vector3
-		var error2: Vector3
-		var error3: Vector3
-		var error4: Vector3
+		val grow = 1.0f + 0.01f
+		val shrink = 1.0f - 0.01f
+		val comX = centerOfMassAcceleration.x
+		val comY = centerOfMassAcceleration.y
+		val comZ = centerOfMassAcceleration.z
+		var lx = leftFootForceInit.x
+		var ly = leftFootForceInit.y
+		var lz = leftFootForceInit.z
+		var rx = rightFootForceInit.x
+		var ry = rightFootForceInit.y
+		var rz = rightFootForceInit.z
 		for (i in 0 until iterations) {
-			tempLeftFootForce1 = leftFootForce
-			tempLeftFootForce2 = leftFootForce
-			tempRightFootForce1 = rightFootForce
-			tempRightFootForce2 = rightFootForce
-
-			// get the error at the current position
-			error = centerOfMassAcceleration - (leftFootForce + rightFootForce + GRAVITY)
-
-			// add and subtract the error to the force vectors
-			tempLeftFootForce1 *= (1.0f + stepSize)
-			tempLeftFootForce2 *= (1.0f - stepSize)
-			tempRightFootForce1 *= (1.0f + stepSize)
-			tempRightFootForce2 *= (1.0f - stepSize)
-
-			// get the error at the new position
-			error1 = getForceVectorError(tempLeftFootForce1, rightFootForce)
-			error2 = getForceVectorError(tempLeftFootForce2, rightFootForce)
-			error3 = getForceVectorError(tempRightFootForce1, leftFootForce)
-			error4 = getForceVectorError(tempRightFootForce2, leftFootForce)
-
-			// set the new force vectors
-			if (error1.len() < error.len()) {
-				leftFootForce = tempLeftFootForce1
-			} else if (error2.len() < error.len()) {
-				leftFootForce = tempLeftFootForce2
+			// the error at the current position and with each force a bit stronger and a bit weaker
+			val error = forceErrorSqr(lx, ly, lz, rx, ry, rz, comX, comY, comZ)
+			val leftStep = when {
+				forceErrorSqr(lx * grow, ly * grow, lz * grow, rx, ry, rz, comX, comY, comZ) < error -> grow
+				forceErrorSqr(lx * shrink, ly * shrink, lz * shrink, rx, ry, rz, comX, comY, comZ) < error -> shrink
+				else -> 1.0f
 			}
-			if (error3.len() < error.len()) {
-				rightFootForce = tempRightFootForce1
-			} else if (error4.len() < error.len()) {
-				rightFootForce = tempRightFootForce2
+			val rightStep = when {
+				forceErrorSqr(rx * grow, ry * grow, rz * grow, lx, ly, lz, comX, comY, comZ) < error -> grow
+				forceErrorSqr(rx * shrink, ry * shrink, rz * shrink, lx, ly, lz, comX, comY, comZ) < error -> shrink
+				else -> 1.0f
 			}
+
+			// nothing got better, so no later iteration would change anything either
+			if (leftStep == 1.0f && rightStep == 1.0f) break
+
+			lx *= leftStep
+			ly *= leftStep
+			lz *= leftStep
+			rx *= rightStep
+			ry *= rightStep
+			rz *= rightStep
 		}
 
-		return listOf(leftFootForce, rightFootForce)
+		return listOf(Vector3(lx, ly, lz), Vector3(rx, ry, rz))
 	}
 
 	// detect any outside forces on the body such
@@ -723,6 +713,22 @@ class LegTweaksBuffer @Suppress("ktlint") constructor() {
 		return error.lenSq() > FORCE_ERROR_TOLERANCE_SQR
 	}
 
-	// simple error function for the force vector gradient descent
-	private fun getForceVectorError(testForce: Vector3, otherForce: Vector3): Vector3 = centerOfMassAcceleration - (testForce + otherForce + GRAVITY)
+	// simple error function for the force vector gradient descent: the square of
+	// the length of (acceleration of the com - (one force + other force + gravity))
+	private fun forceErrorSqr(
+		ax: Float,
+		ay: Float,
+		az: Float,
+		bx: Float,
+		by: Float,
+		bz: Float,
+		comX: Float,
+		comY: Float,
+		comZ: Float,
+	): Float {
+		val x = comX - (ax + bx + GRAVITY.x)
+		val y = comY - (ay + by + GRAVITY.y)
+		val z = comZ - (az + bz + GRAVITY.z)
+		return x * x + y * y + z * z
+	}
 }

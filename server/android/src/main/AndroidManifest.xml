@@ -9,6 +9,21 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- SlimeQuest: battery summary in the notification (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- SlimeQuest: the QuestFBT page lists installed apps (which have QuestFBT support, which get a module) -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <queries>
+        <!-- Magisk apps: SlimeQuest opens one when its Magisk module is turned off there -->
+        <package android:name="com.singularity.magisk" />
+        <package android:name="com.topjohnwu.magisk" />
+        <package android:name="io.github.huskydg.magisk" />
+        <package android:name="io.github.vvb2060.magisk" />
+        <!-- Vector (Xposed framework) for Quick controls: shown on the System status page -->
+        <package android:name="org.matrix.vector.manager" />
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -25,6 +40,14 @@
             android:name=".MainActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
+            <!-- SlimeQuest: landscape panel on Horizon OS (default would be a narrow 400dp window).
+                 Opens at 1280x800dp and can't be made smaller: below that the SlimeVR GUI breaks.
+                 The largest size (1600x960dp) is set by the system, not here. -->
+            <layout
+                android:defaultWidth="1280dp"
+                android:defaultHeight="800dp"
+                android:minWidth="1280dp"
+                android:minHeight="800dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -40,6 +63,20 @@
             android:enabled="true"
             android:foregroundServiceType="connectedDevice"
             android:exported="false" />
+
+        <!-- SlimeQuest: the trackers' network in Quick controls (com.rolika.slimequest.menu.MenuTiles) -->
+        <service
+            android:name="com.rolika.slimequest.menu.NetworkTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/sq_tile_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="horizonos.quicksettings.CUSTOM_ID" android:value="slimequest_network" />
+            <meta-data android:name="horizonos.quicksettings.TILE_STYLE" android:value="large_tile" />
+        </service>
     </application>
 
 </manifest>

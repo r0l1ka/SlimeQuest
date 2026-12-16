@@ -1,8 +1,9 @@
+import { memo } from 'react';
 import { WifiIcon } from '@/components/commons/icon/WifiIcon';
 import { Typography } from '@/components/commons/Typography';
 import { Tooltip } from '@/components/commons/Tooltip';
 
-export function TrackerWifi({
+export const TrackerWifi = memo(function TrackerWifi({
   rssi,
   ping,
   rssiShowNumeric,
@@ -59,4 +60,4 @@ export function TrackerWifi({
       )}
     </div>
   );
-}
+});

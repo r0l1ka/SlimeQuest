@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   DataFeedMessage,
   DataFeedUpdateT,
@@ -10,13 +17,17 @@ import { handleResetSounds } from '@/sounds/sounds';
 import { useConfig } from './config';
 import { useBonesDataFeedConfig, useDataFeedConfig } from './datafeed-config';
 import { useWebsocketAPI } from './websocket-api';
-import { useAtomValue, useSetAtom } from 'jotai';
-import { bonesAtom, datafeedAtom, devicesAtom } from '@/store/app-store';
-import { getSentryOrCompute, updateSentryContext } from '@/utils/sentry';
+import { atom, useAtomValue, useSetAtom } from 'jotai';
+import {
+  bonesAtom,
+  bonesViewersAtom,
+  datafeedAtom,
+} from '@/store/app-store';
 import { fetchCurrentFirmwareRelease, FirmwareRelease } from './firmware-update';
 import { DEFAULT_LOCALE, LangContext } from '@/i18n/config';
 
-const isSteam = window.electronAPI ? await window.electronAPI.isSteam() : false;
+const isAndroid = !!window.__ANDROID__?.isThere();
+const skeletonShownAtom = atom((get) => get(bonesViewersAtom) > 0);
 
 export interface AppContext {
   currentFirmwareRelease: FirmwareRelease | null;
@@ -31,18 +42,41 @@ export function useProvideAppContext(): AppContext {
   const bonesDataFeedConfig = useBonesDataFeedConfig();
   const setDatafeed = useSetAtom(datafeedAtom);
   const setBones = useSetAtom(bonesAtom);
-  const devices = useAtomValue(devicesAtom);
+  const skeletonShown = useAtomValue(skeletonShownAtom);
 
   const [currentFirmwareRelease, setCurrentFirmwareRelease] =
     useState<FirmwareRelease | null>(null);
 
+  // SlimeQuest: on the headset the interface stays open behind other apps. Nobody sees
+  // it then, but drawing its data takes processor time from the game and the trackers.
+  const [hidden, setHidden] = useState(document.hidden);
+  useEffect(() => {
+    if (!isAndroid) return;
+    const onChange = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
+
   useEffect(() => {
     if (isConnected) {
       const startDataFeed = new StartDataFeedT();
-      startDataFeed.dataFeeds = [dataFeedConfig, bonesDataFeedConfig];
+      if (hidden && isAndroid) {
+        dataFeedConfig.minimumTimeSinceLast = 1000;
+        startDataFeed.dataFeeds = [dataFeedConfig];
+      } else {
+        startDataFeed.dataFeeds = skeletonShown
+          ? [dataFeedConfig, bonesDataFeedConfig]
+          : [dataFeedConfig];
+      }
       sendDataFeedPacket(DataFeedMessage.StartDataFeed, startDataFeed);
     }
-  }, [isConnected, config?.debug, config?.devSettings?.fastDataFeed]);
+  }, [
+    isConnected,
+    hidden,
+    skeletonShown,
+    config?.debug,
+    config?.devSettings?.fastDataFeed,
+  ]);
 
   useDataFeedPacket(DataFeedMessage.DataFeedUpdate, (packet: DataFeedUpdateT) => {
     if (packet.index === 0) {
@@ -51,10 +85,6 @@ export function useProvideAppContext(): AppContext {
       setBones(packet.bones);
     }
   });
-
-  useEffect(() => {
-    updateSentryContext(devices);
-  }, [devices]);
 
   useRPCPacket(RpcMessage.ResetResponse, (resetResponse: ResetResponseT) => {
     if (!config?.feedbackSound) return;
@@ -76,18 +106,7 @@ export function useProvideAppContext(): AppContext {
     changeLocales([config?.lang || DEFAULT_LOCALE]);
   }, []);
 
-  useLayoutEffect(() => {
-    if (!config) return;
-    if (config.errorTracking !== undefined) {
-      // Alows for sentry to refresh if user change the setting once the gui
-      // is initialized
-      getSentryOrCompute(config.errorTracking ?? false, config.uuid, isSteam);
-    }
-  }, [config]);
-
-  return {
-    currentFirmwareRelease,
-  };
+  return useMemo(() => ({ currentFirmwareRelease }), [currentFirmwareRelease]);
 }
 
 export const AppContextC = createContext<AppContext>(undefined as any);

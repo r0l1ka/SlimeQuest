@@ -21,18 +21,31 @@ export const defaultNS = 'translation';
 export const DEFAULT_LOCALE = 'en';
 
 // Fetch translation file
-async function fetchMessages(locale: string): Promise<[string, string]> {
+// SlimeQuest: strings of the SlimeQuest tab live in their own file per locale, so upstream translation
+// updates merge cleanly. Locales without one fall back to English.
+const SLIMEQUEST_LOCALES = ['en', 'ru'];
+
+async function fetchMessages(locale: string): Promise<[string, string, string]> {
   const response = await fetch(`/i18n/${locale}/translation.ftl`);
   const messages = await response.text();
-  return [locale, messages];
+  const sqLocale = SLIMEQUEST_LOCALES.includes(locale) ? locale : 'en';
+  const slimequest = await fetch(`/i18n/${sqLocale}/slimequest.ftl`)
+    .then((r) => (r.ok ? r.text() : ''))
+    .catch(() => '');
+  return [locale, messages, slimequest];
 }
 
 // Generator function for making FluentBundles from the translation file
-function* lazilyParsedBundles(fetchedMessages: [string, string][]) {
-  for (const [locale, messages] of fetchedMessages) {
+function* lazilyParsedBundles(fetchedMessages: [string, string, string?][]) {
+  for (const [locale, messages, slimequest] of fetchedMessages) {
     const resource = new FluentResource(messages);
     const bundle = new FluentBundle(locale);
     bundle.addResource(resource);
+    // SlimeQuest: our strings may also override upstream ones (for example "SteamVR" becomes
+    // "SteamVR via Virtual Desktop"), so they are added last with overrides allowed.
+    if (slimequest) {
+      bundle.addResource(new FluentResource(slimequest), { allowOverrides: true });
+    }
     yield bundle;
   }
 }
@@ -75,7 +88,7 @@ export function AppLocalizationProvider(props: AppLocalizationProviderProps) {
     const overrideFile =
       electron.isElectron && (await electron.api.i18nOverride());
 
-    const currentLocaleFile: [string, string] = overrideFile
+    const currentLocaleFile: [string, string, string?] = overrideFile
       ? [currentLocale, overrideFile]
       : await fetchMessages(currentLocale);
 

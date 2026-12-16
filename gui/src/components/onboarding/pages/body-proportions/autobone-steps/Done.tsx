@@ -19,7 +19,7 @@ export function DoneStep({ variant }: { variant: 'onboarding' | 'alone' }) {
 
       <div className="flex gap-3">
         {variant === 'onboarding' && (
-          <Button variant="primary" to="/onboarding/done">
+          <Button variant="primary" to="/onboarding/streaming">
             {l10n.getString('onboarding-continue')}
           </Button>
         )}

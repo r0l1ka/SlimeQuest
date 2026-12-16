@@ -76,6 +76,7 @@ class LegTweaks(private val skeleton: HumanSkeleton) {
 	// state variables
 	var floorLevel = 0f
 		private set
+	private var floorMeasured = false
 	private var hipToFloorDist = 0f
 	private var currentDisengagementOffset = 0.0f
 	private var footLength = 0.0f
@@ -131,6 +132,16 @@ class LegTweaks(private val skeleton: HumanSkeleton) {
 
 	fun resetFloorLevel() {
 		initialized = false
+	}
+
+	/**
+	 * The space the head's position is in has moved, so every height is [height] more than before.
+	 * The floor level measured by the last full reset moves along; one that was never measured is
+	 * the floor of the space itself (0) and stays.
+	 */
+	fun moveFloorLevel(height: Float) {
+		if (floorMeasured) floorLevel += height
+		bufferInvalid = true
 	}
 
 	fun setFloorClipEnabled(floorClipEnabled: Boolean) {
@@ -280,6 +291,7 @@ class LegTweaks(private val skeleton: HumanSkeleton) {
 			// very wrong
 			bufferInvalid = true
 			initialized = true
+			floorMeasured = true
 		}
 
 		// update the foot length
@@ -964,20 +976,23 @@ class LegTweaks(private val skeleton: HumanSkeleton) {
 		0.5f
 
 	// update counters for the lock state of the feet
+	// (in frames of a 1000Hz loop: a slower loop counts more than one per frame)
 	private fun updateLockStateCounters() {
+		val fps = bufferHead.getTimeDelta()
+		val frames = if (fps > 0f) (1000f / fps).roundToInt().coerceIn(1, 100) else 1
 		if (bufferHead.leftLegState == LegTweaksBuffer.LOCKED) {
 			leftFramesUnlocked = 0
-			leftFramesLocked++
+			leftFramesLocked += frames
 		} else {
 			leftFramesLocked = 0
-			leftFramesUnlocked++
+			leftFramesUnlocked += frames
 		}
 		if (bufferHead.rightLegState == LegTweaksBuffer.LOCKED) {
 			rightFramesUnlocked = 0
-			rightFramesLocked++
+			rightFramesLocked += frames
 		} else {
 			rightFramesLocked = 0
-			rightFramesUnlocked++
+			rightFramesUnlocked += frames
 		}
 	}
 

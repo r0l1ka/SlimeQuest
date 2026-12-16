@@ -1,6 +1,6 @@
 import { useLocalization } from '@fluent/react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { TrackerDataT } from 'solarxr-protocol';
+import { DeviceDataT, TrackerDataT } from 'solarxr-protocol';
 import { useConfig } from '@/hooks/config';
 import { Typography } from '@/components/commons/Typography';
 import { TrackerCard } from '@/components/tracker/TrackerCard';
@@ -11,11 +11,48 @@ import {
   assignedTrackersAtom,
   unassignedTrackersAtom,
 } from '@/store/app-store';
-import { useTrackingChecklist } from '@/hooks/tracking-checklist';
+import {
+  highlightedTrackers,
+  useTrackingChecklist,
+} from '@/hooks/tracking-checklist';
 import { Checklist } from '@/components/commons/icon/ChecklistIcon';
-import { useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { HomeSettingsModal } from './HomeSettingsModal';
 import { LayoutIcon } from '@/components/commons/icon/LayoutIcon';
+
+const trackerPage = (tracker: TrackerDataT) =>
+  `/tracker/${tracker.trackerId?.trackerNum}/${tracker.trackerId?.deviceId?.id}`;
+
+/** Memoized: a change of one tracker doesn't draw the cards of the others again. */
+const HomeTracker = memo(function HomeTracker({
+  tracker,
+  device,
+  highlighted,
+}: {
+  tracker: TrackerDataT;
+  device?: DeviceDataT;
+  highlighted: highlightedTrackers | undefined;
+}) {
+  const navigate = useNavigate();
+
+  return (
+    <TrackerCard
+      tracker={tracker}
+      device={device}
+      onClick={() => navigate(trackerPage(tracker))}
+      smol
+      showUpdates
+      interactable
+      warning={
+        !!highlighted?.trackers.find(
+          (t) =>
+            t?.deviceId?.id === tracker.trackerId?.deviceId?.id &&
+            t?.trackerNum === tracker.trackerId?.trackerNum
+        ) && highlighted.step
+      }
+    />
+  );
+});
 
 export function Home() {
   const { l10n } = useLocalization();
@@ -25,11 +62,10 @@ export function Home() {
   const { highlightedTrackers } = useTrackingChecklist();
   const navigate = useNavigate();
 
-  const sendToSettings = (tracker: TrackerDataT) => {
-    navigate(
-      `/tracker/${tracker.trackerId?.trackerNum}/${tracker.trackerId?.deviceId?.id}`
-    );
-  };
+  const sendToSettings = useCallback(
+    (tracker: TrackerDataT) => navigate(trackerPage(tracker)),
+    [navigate]
+  );
 
   const settingsOpenState = useState(false);
   const [, setSettingsOpen] = settingsOpenState;
@@ -75,21 +111,11 @@ export function Home() {
         {config?.homeLayout == 'default' && trackers.length > 0 && (
           <div className="grid sm:grid-cols-1 md:grid-cols-2 gap-4 px-5 my-5">
             {trackers.map(({ tracker, device }, index) => (
-              <TrackerCard
+              <HomeTracker
                 key={index}
                 tracker={tracker}
                 device={device}
-                onClick={() => sendToSettings(tracker)}
-                smol
-                showUpdates
-                interactable
-                warning={
-                  !!highlightedTrackers?.trackers.find(
-                    (t) =>
-                      t?.deviceId?.id === tracker.trackerId?.deviceId?.id &&
-                      t?.trackerNum === tracker.trackerId?.trackerNum
-                  ) && highlightedTrackers.step
-                }
+                highlighted={highlightedTrackers}
               />
             ))}
           </div>
@@ -99,7 +125,7 @@ export function Home() {
           <div className="mx-2 overflow-x-auto">
             <TrackersTable
               flatTrackers={trackers}
-              clickedTracker={(tracker) => sendToSettings(tracker)}
+              clickedTracker={sendToSettings}
             />
           </div>
         )}
@@ -117,21 +143,11 @@ export function Home() {
             {config?.homeLayout == 'default' && (
               <div className="grid sm:grid-cols-1 md:grid-cols-2 gap-4 px-5 my-3">
                 {unassignedTrackers.map(({ tracker, device }, index) => (
-                  <TrackerCard
+                  <HomeTracker
                     key={index}
                     tracker={tracker}
                     device={device}
-                    onClick={() => sendToSettings(tracker)}
-                    smol
-                    showUpdates
-                    interactable
-                    warning={
-                      !!highlightedTrackers?.trackers.find(
-                        (t) =>
-                          t?.deviceId?.id === tracker.trackerId?.deviceId?.id &&
-                          t?.trackerNum === tracker.trackerId?.trackerNum
-                      ) && highlightedTrackers.step
-                    }
+                    highlighted={highlightedTrackers}
                   />
                 ))}
               </div>
@@ -140,7 +156,7 @@ export function Home() {
               <div className="mx-2 overflow-x-auto">
                 <TrackersTable
                   flatTrackers={unassignedTrackers}
-                  clickedTracker={(tracker) => sendToSettings(tracker)}
+                  clickedTracker={sendToSettings}
                 />
               </div>
             )}

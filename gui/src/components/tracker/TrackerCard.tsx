@@ -1,5 +1,5 @@
 import { useConfig } from '@/hooks/config';
-import { MouseEventHandler } from 'react';
+import { memo, MouseEventHandler, useRef } from 'react';
 import {
   DeviceDataT,
   TrackerDataT,
@@ -11,7 +11,7 @@ import { TrackerBattery } from './TrackerBattery';
 import { TrackerWifi } from './TrackerWifi';
 import { TrackerStatus } from './TrackerStatus';
 import classNames from 'classnames';
-import { useTracker } from '@/hooks/tracker';
+import { useTracker, useVelocities } from '@/hooks/tracker';
 import { BodyPartIcon } from '@/components/commons/BodyPartIcon';
 import { Tooltip } from '@/components/commons/Tooltip';
 import { FirmwareIcon } from '@/components/commons/FirmwareIcon';
@@ -142,7 +142,36 @@ function TrackerSmol({
   );
 }
 
-export function TrackerCard({
+/**
+ * The glow of a moving tracker, around a parent with `relative`. Changing a shadow draws the whole card again in
+ * every frame, so the shadow itself stays the same and only its opacity changes, which the graphics chip does alone.
+ */
+export function ShakeGlow({
+  tracker,
+  className = 'inset-0 rounded-lg',
+}: {
+  tracker: TrackerDataT;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useVelocities([tracker], ([velocity]) => {
+    if (ref.current) ref.current.style.opacity = velocity.toFixed(2);
+  });
+
+  return (
+    <div
+      ref={ref}
+      className={classNames(
+        'absolute pointer-events-none opacity-0',
+        'transition-opacity duration-200 ease-linear will-change-[opacity]',
+        className
+      )}
+      style={{ boxShadow: '0px 0px 8px 8px rgb(var(--accent-background-30))' }}
+    />
+  );
+}
+
+export const TrackerCard = memo(function TrackerCard({
   tracker,
   device,
   smol = false,
@@ -165,28 +194,17 @@ export function TrackerCard({
   warning?: TrackingChecklistStepT | boolean;
   showUpdates?: boolean;
 }) {
-  const { useVelocity } = useTracker(tracker);
-  const velocity = useVelocity();
-
   return (
     <div className="relative">
+      {shakeHighlight && <ShakeGlow tracker={tracker} />}
       <div
         onClick={onClick}
         className={classNames(
-          'rounded-lg overflow-hidden transition-[box-shadow] duration-200 ease-linear',
+          'relative rounded-lg overflow-hidden',
           interactable && 'hover:bg-background-50 cursor-pointer',
           outlined && 'outline outline-2 outline-accent-background-40',
           bg
         )}
-        style={
-          shakeHighlight
-            ? {
-                boxShadow: `0px 0px ${Math.floor(velocity * 8)}px ${Math.floor(
-                  velocity * 8
-                )}px rgb(var(--accent-background-30))`,
-              }
-            : {}
-        }
       >
         {smol && (
           <Tooltip
@@ -210,4 +228,4 @@ export function TrackerCard({
       {showUpdates && <FirmwareIcon tracker={tracker} device={device} />}
     </div>
   );
-}
+});

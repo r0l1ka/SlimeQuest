@@ -15,10 +15,20 @@ import { Builder, ByteBuffer } from 'flatbuffers';
 import { useInterval, useTimeout } from './timeout';
 import { log } from '@/utils/logging';
 
+/**
+ * SlimeQuest: how long a lost connection is retried quietly before the "connection lost" screen. On a
+ * busy headset (streaming to a PC) the server can stop answering for a few seconds without crashing;
+ * meanwhile the app stays on screen with a "reconnecting" bar and tries again every second.
+ * The "connection lost" text (websocket-connection_lost-desc in slimequest.ftl) names this time.
+ */
+export const RECONNECT_GRACE_MS = 15_000;
+
 export interface WebSocketApi {
   isConnected: boolean;
   isFirstConnection: boolean;
   timedOut: boolean;
+  /** SlimeQuest: an established connection was lost less than [RECONNECT_GRACE_MS] ago. */
+  isReconnecting: boolean;
   reconnect: () => void;
   useRPCPacket: <T>(type: RpcMessage, callback: (packet: T) => void) => void;
   useDataFeedPacket: <T>(type: DataFeedMessage, callback: (packet: T) => void) => void;
@@ -44,35 +54,73 @@ export function useProvideWebsocketApi(): WebSocketApi {
   const [isFirstConnection, setFirstConnection] = useState(true);
   const [timedOut, setTimedOut] = useState(false);
   const [isConnected, setConnected] = useState(false);
+  // SlimeQuest: whether an established connection was lost and is being retried quietly. Refs too,
+  // because the socket's event handlers are the ones from the render that opened it.
+  const [isReconnecting, setReconnecting] = useState(false);
+  const isFirstConnectionRef = useRef(true);
+  const isReconnectingRef = useRef(false);
+  /** The connection was lost and hasn't come back yet (the quiet retry may already be over). */
+  const isLostRef = useRef(false);
 
   const urlParams = new URLSearchParams(window.location.search);
   const targetIp = urlParams.get('ip') ?? 'localhost';
   const targetPort = urlParams.get('port') ?? '21110';
 
-  useInterval(() => {
-    if (webSocketRef.current && !isConnected) {
-      log('Attempting to reconnect');
-      reconnect();
-    }
-  }, 3000);
+  // SlimeQuest: every second while a lost connection is being retried quietly, then every 3 s.
+  useInterval(
+    () => {
+      if (webSocketRef.current && !isConnected) {
+        log('Attempting to reconnect');
+        reconnect();
+      }
+    },
+    isReconnecting ? 1000 : 3000
+  );
+
+  // SlimeQuest: the quiet retry ends after the grace period; then the "connection lost" screen shows.
+  useTimeout(
+    () => {
+      isReconnectingRef.current = false;
+      setReconnecting(false);
+    },
+    isReconnecting ? RECONNECT_GRACE_MS : null
+  );
 
   const onConnected = () => {
     if (!webSocketRef.current) return;
     setFirstConnection(false);
     setTimedOut(false);
     setConnected(true);
+    isFirstConnectionRef.current = false;
+    isReconnectingRef.current = false;
+    isLostRef.current = false;
+    setReconnecting(false);
   };
 
-  const onConnectionClose = () => {
+  const onConnectionClose = (event: CloseEvent) => {
     setConnected(false);
     rpcPacketCounterRef.current = 0;
+    // SlimeQuest: log who closed it and why, to tell a crash from a timeout on a busy headset.
+    log(
+      `Connection closed: code ${event.code}${event.reason ? `, ${event.reason}` : ''}`
+    );
+    // Only a connection that was up starts the quiet retry; failed attempts during it, or before the
+    // first connection, don't start it again.
+    if (
+      !isFirstConnectionRef.current &&
+      !isReconnectingRef.current &&
+      !isLostRef.current
+    ) {
+      isReconnectingRef.current = true;
+      isLostRef.current = true;
+      setReconnecting(true);
+    }
   };
 
-  const onMessage = async (event: { data: Blob }) => {
-    if (!event.data.arrayBuffer) return;
-    const buffer = await event.data.arrayBuffer();
+  const onMessage = (event: { data: unknown }) => {
+    if (!(event.data instanceof ArrayBuffer)) return;
 
-    const fbb = new ByteBuffer(new Uint8Array(buffer));
+    const fbb = new ByteBuffer(new Uint8Array(event.data));
 
     const message = MessageBundle.getRootAsMessageBundle(fbb).unpack();
 
@@ -156,6 +204,8 @@ export function useProvideWebsocketApi(): WebSocketApi {
 
   const connect = () => {
     webSocketRef.current = new WebSocket(`ws://${targetIp}:${targetPort}`);
+    // As a Blob every message had to be read a second time, asynchronously.
+    webSocketRef.current.binaryType = 'arraybuffer';
 
     // Connection opened
     webSocketRef.current.addEventListener('open', onConnected);
@@ -196,6 +246,7 @@ export function useProvideWebsocketApi(): WebSocketApi {
     isConnected,
     isFirstConnection,
     timedOut,
+    isReconnecting,
     reconnect,
     useDataFeedPacket: <T>(type: DataFeedMessage, callback: (packet: T) => void) => {
       useEffect(() => {

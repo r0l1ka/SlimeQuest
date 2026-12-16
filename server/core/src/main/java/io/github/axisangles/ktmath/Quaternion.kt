@@ -1,4 +1,4 @@
-@file:Suppress("unused")
+@file:Suppress("unused", "NOTHING_TO_INLINE")
 
 package io.github.axisangles.ktmath
 
@@ -98,80 +98,76 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	}
 
 	/**
-	 * @return the quaternion with w real component and xyz imaginary components
-	 */
-	constructor(w: Float, xyz: Vector3) : this(w, xyz.x, xyz.y, xyz.z)
-
-	/**
 	 * @return the imaginary components as a vector3
 	 **/
-	val xyz get(): Vector3 = Vector3(x, y, z)
+	inline val xyz get(): Vector3 = Vector3(x, y, z)
 
 	/**
 	 * @return the quaternion with only the w component
 	 **/
-	val re get(): Quaternion = Quaternion(w, 0f, 0f, 0f)
+	inline val re get(): Quaternion = Quaternion(w, 0f, 0f, 0f)
 
 	/**
 	 * @return the quaternion with only x y z components
 	 **/
-	val im get(): Quaternion = Quaternion(0f, x, y, z)
+	inline val im get(): Quaternion = Quaternion(0f, x, y, z)
 
-	operator fun unaryMinus(): Quaternion = Quaternion(-w, -x, -y, -z)
+	inline operator fun unaryMinus(): Quaternion = Quaternion(-w, -x, -y, -z)
 
-	operator fun plus(that: Quaternion): Quaternion = Quaternion(
+	inline operator fun plus(that: Quaternion): Quaternion = Quaternion(
 		this.w + that.w,
 		this.x + that.x,
 		this.y + that.y,
 		this.z + that.z,
 	)
 
-	operator fun plus(that: Float): Quaternion = Quaternion(this.w + that, this.x, this.y, this.z)
+	inline operator fun plus(that: Float): Quaternion = Quaternion(this.w + that, this.x, this.y, this.z)
 
-	operator fun minus(that: Quaternion): Quaternion = Quaternion(
+	inline operator fun minus(that: Quaternion): Quaternion = Quaternion(
 		this.w - that.w,
 		this.x - that.x,
 		this.y - that.y,
 		this.z - that.z,
 	)
 
-	operator fun minus(that: Float): Quaternion = Quaternion(this.w - that, this.x, this.y, this.z)
+	inline operator fun minus(that: Float): Quaternion = Quaternion(this.w - that, this.x, this.y, this.z)
 
 	/**
 	 * computes the dot product of this quaternion with that quaternion
 	 * @param that the quaternion with which to be dotted
 	 * @return the dot product between quaternions
 	 **/
-	fun dot(that: Quaternion): Float = this.w * that.w + this.x * that.x + this.y * that.y + this.z * that.z
+	inline fun dot(that: Quaternion): Float = this.w * that.w + this.x * that.x + this.y * that.y + this.z * that.z
 
 	/**
 	 * computes the square of the length of this quaternion
 	 * @return the length squared
 	 **/
-	fun lenSq(): Float = w * w + x * x + y * y + z * z
+	inline fun lenSq(): Float = w * w + x * x + y * y + z * z
 
 	/**
 	 * computes the length of this quaternion
 	 * @return the length
 	 **/
-	fun len(): Float = sqrt(w * w + x * x + y * y + z * z)
+	inline fun len(): Float = sqrt(w * w + x * x + y * y + z * z)
 
 	/**
 	 * @return the normalized quaternion
 	 **/
-	fun unit(): Quaternion {
+	inline fun unit(): Quaternion {
 		val m = len()
-		return if (m == 0f) NULL else (this / m)
+		val s = if (m == 0f) 0f else 1f / m
+		return Quaternion(w * s, x * s, y * s, z * s)
 	}
 
-	operator fun times(that: Float): Quaternion = Quaternion(
+	inline operator fun times(that: Float): Quaternion = Quaternion(
 		this.w * that,
 		this.x * that,
 		this.y * that,
 		this.z * that,
 	)
 
-	operator fun times(that: Quaternion): Quaternion = Quaternion(
+	inline operator fun times(that: Quaternion): Quaternion = Quaternion(
 		this.w * that.w - this.x * that.x - this.y * that.y - this.z * that.z,
 		this.x * that.w + this.w * that.x - this.z * that.y + this.y * that.z,
 		this.y * that.w + this.z * that.x + this.w * that.y - this.x * that.z,
@@ -182,7 +178,7 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	 * computes the inverse of this quaternion
 	 * @return the inverse quaternion
 	 **/
-	fun inv(): Quaternion {
+	inline fun inv(): Quaternion {
 		val lenSq = lenSq()
 		return Quaternion(
 			w / lenSq,
@@ -192,12 +188,27 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 		)
 	}
 
-	operator fun div(that: Float): Quaternion = this * (1f / that)
+	inline operator fun div(that: Float): Quaternion {
+		val s = 1f / that
+		return Quaternion(w * s, x * s, y * s, z * s)
+	}
 
 	/**
 	 * computes right division, this * that^-1
 	 **/
-	operator fun div(that: Quaternion): Quaternion = this * that.inv()
+	inline operator fun div(that: Quaternion): Quaternion {
+		val lenSq = that.lenSq()
+		val iw = that.w / lenSq
+		val ix = -that.x / lenSq
+		val iy = -that.y / lenSq
+		val iz = -that.z / lenSq
+		return Quaternion(
+			w * iw - x * ix - y * iy - z * iz,
+			x * iw + w * ix - z * iy + y * iz,
+			y * iw + z * ix + w * iy - x * iz,
+			z * iw - y * ix + x * iy + w * iz,
+		)
+	}
 
 	operator fun component1(): Float = w
 	operator fun component2(): Float = x
@@ -207,7 +218,7 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	/**
 	 * @return the conjugate of this quaternion
 	 **/
-	fun conj(): Quaternion = Quaternion(w, -x, -y, -z)
+	inline fun conj(): Quaternion = Quaternion(w, -x, -y, -z)
 
 	/**
 	 * computes the logarithm of this quaternion
@@ -255,7 +266,7 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	 * @param that the quaternion to be nearest to
 	 * @return nearest quaternion
 	 **/
-	fun twinNearest(that: Quaternion): Quaternion = if (this.dot(that) < 0f) -this else this
+	inline fun twinNearest(that: Quaternion): Quaternion = if (this.dot(that) < 0f) -this else this
 
 	/**
 	 * between this and -this, picks the one furthest from that quaternion
@@ -328,13 +339,13 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	 * computes this quaternion's angle to identity in quaternion space
 	 * @return angle
 	 **/
-	fun angleQ(): Float = atan2(xyz.len(), w)
+	inline fun angleQ(): Float = atan2(sqrt(x * x + y * y + z * z), w)
 
 	/**
 	 * computes this quaternion's angle to identity in rotation space
 	 * @return angle
 	 **/
-	fun angleR(): Float = 2f * atan2(xyz.len(), abs(w))
+	inline fun angleR(): Float = 2f * atan2(sqrt(x * x + y * y + z * z), abs(w))
 
 	/**
 	 * computes the angle between this quaternion and that quaternion in quaternion space
@@ -374,7 +385,10 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	 * @param v the global axis
 	 * @return Q
 	 **/
-	fun project(v: Vector3) = Quaternion(w, xyz.dot(v) / v.lenSq() * v)
+	inline fun project(v: Vector3): Quaternion {
+		val s = (x * v.x + y * v.y + z * v.z) / v.lenSq()
+		return Quaternion(w, v.x * s, v.y * s, v.z * s)
+	}
 
 	/**
 	 * finds Q, the quaternion nearest to this quaternion representing a rotation NOT
@@ -422,7 +436,23 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	 * @param that the vector to be transformed
 	 * @return that vector transformed by this quaternion
 	 **/
-	fun sandwich(that: Vector3): Vector3 = (this * Quaternion(0f, that) / this).xyz
+	inline fun sandwich(that: Vector3): Vector3 {
+		// (this * Quaternion(0f, that) / this).xyz, written out so that no objects are made on the way
+		val aw = -x * that.x - y * that.y - z * that.z
+		val ax = w * that.x - z * that.y + y * that.z
+		val ay = z * that.x + w * that.y - x * that.z
+		val az = -y * that.x + x * that.y + w * that.z
+		val lenSq = lenSq()
+		val iw = w / lenSq
+		val ix = -x / lenSq
+		val iy = -y / lenSq
+		val iz = -z / lenSq
+		return Vector3(
+			ax * iw + aw * ix - az * iy + ay * iz,
+			ay * iw + az * ix + aw * iy - ax * iz,
+			az * iw - ay * ix + ax * iy + aw * iz,
+		)
+	}
 
 	/**
 	 * Sandwiches the unit X vector
@@ -430,7 +460,7 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	 * First column of rotation matrix in
 	 * https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation#Conversion_to_and_from_the_matrix_representation
 	 */
-	fun sandwichUnitX(): Vector3 = Vector3(
+	inline fun sandwichUnitX(): Vector3 = Vector3(
 		w * w + x * x - y * y - z * z,
 		2.0f * (x * y + w * z),
 		2.0f * (x * z - w * y),
@@ -442,7 +472,7 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	 * Second column of rotation matrix in
 	 * https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation#Conversion_to_and_from_the_matrix_representation
 	 */
-	fun sandwichUnitY(): Vector3 = Vector3(
+	inline fun sandwichUnitY(): Vector3 = Vector3(
 		2.0f * (x * y - w * z),
 		w * w - x * x + y * y - z * z,
 		2.0f * (y * z + w * x),
@@ -454,7 +484,7 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	 * Third column of rotation matrix in
 	 * https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation#Conversion_to_and_from_the_matrix_representation
 	 */
-	fun sandwichUnitZ(): Vector3 = Vector3(
+	inline fun sandwichUnitZ(): Vector3 = Vector3(
 		2.0f * (x * z + w * y),
 		2.0f * (y * z - w * x),
 		w * w - x * x - y * y + z * z,
@@ -464,7 +494,7 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	 * computes this quaternion's unit length rotation axis
 	 * @return rotation axis
 	 **/
-	fun axis(): Vector3 = xyz.unit()
+	inline fun axis(): Vector3 = xyz.unit()
 
 	/**
 	 * computes the rotation vector representing this quaternion's rotation
@@ -495,11 +525,16 @@ value class Quaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	fun toObject() = ObjectQuaternion(w, x, y, z)
 }
 
+/**
+ * @return the quaternion with w real component and xyz imaginary components
+ */
+inline fun Quaternion(w: Float, xyz: Vector3): Quaternion = Quaternion(w, xyz.x, xyz.y, xyz.z)
+
 data class ObjectQuaternion(val w: Float, val x: Float, val y: Float, val z: Float) {
 	fun toValue() = Quaternion(w, x, y, z)
 }
 
-operator fun Float.plus(that: Quaternion): Quaternion = that + this
-operator fun Float.minus(that: Quaternion): Quaternion = -that + this
-operator fun Float.times(that: Quaternion): Quaternion = that * this
-operator fun Float.div(that: Quaternion): Quaternion = that.inv() * this
+inline operator fun Float.plus(that: Quaternion): Quaternion = that + this
+inline operator fun Float.minus(that: Quaternion): Quaternion = -that + this
+inline operator fun Float.times(that: Quaternion): Quaternion = that * this
+inline operator fun Float.div(that: Quaternion): Quaternion = that.inv() * this

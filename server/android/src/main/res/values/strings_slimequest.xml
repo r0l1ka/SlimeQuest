@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SlimeQuest notification strings. The SlimeQuest tab itself is translated in
+     gui/public/i18n/<locale>/slimequest.ftl. Russian: values-ru/strings_slimequest.xml -->
+<resources>
+    <string name="sq_notification_channel">SlimeQuest server</string>
+    <string name="sq_notification_title">SlimeQuest is running</string>
+
+    <plurals name="sq_trackers_count">
+        <item quantity="one">%d tracker</item>
+        <item quantity="other">%d trackers</item>
+    </plurals>
+    <string name="sq_status_no_trackers">No trackers connected</string>
+    <string name="sq_status_no_battery">%1$s, battery unknown</string>
+    <!-- 1: "5 trackers", 2: average %, 3: lowest %, 4: name of the lowest tracker -->
+    <string name="sq_status_battery">%1$s, average %2$d%%, lowest %3$d%% (%4$s)</string>
+
+    <!-- The tile in Quick controls -->
+    <string name="sq_tile_name">SlimeQuest Hotspot</string>
+    <string name="sq_tile_off">Hotspot is off</string>
+    <string name="sq_tile_starting">Hotspot is starting…</string>
+    <string name="sq_tile_stopping">Hotspot is stopping…</string>
+    <string name="sq_tile_failed">An error occurred</string>
+    <string name="sq_tile_on">Hotspot is on</string>
+    <plurals name="sq_tile_trackers">
+        <item quantity="one">%d tracker connected</item>
+        <item quantity="other">%d trackers connected</item>
+    </plurals>
+</resources>

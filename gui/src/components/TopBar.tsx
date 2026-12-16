@@ -22,25 +22,36 @@ import { GearIcon } from './commons/icon/GearIcon';
 import { TrackersStillOnModal } from './TrackersStillOnModal';
 import { useConfig } from '@/hooks/config';
 import { TrayOrExitModal } from './TrayOrExitModal';
-import { useAtomValue } from 'jotai';
+import { useStore } from 'jotai';
 import { connectedIMUTrackersAtom } from '@/store/app-store';
 import { useElectron } from '@/hooks/electron';
 import { openUrl } from '@/hooks/crossplatform';
 
-export function VersionTag() {
+/**
+ * SlimeQuest: its own version, "SQ: a/d0.2.2.5", and in SlimeVR's Settings also the SlimeVR version it is
+ * based on, "SQ: a/d0.2.2.5 | 83941fd3-dirty" (short elsewhere, so it never reaches the setup progress
+ * bar). It opens SlimeQuest's release on GitHub (every release says which SlimeVR version it is based on),
+ * or the release list for a dev build.
+ */
+export function VersionTag({ withSlimeVR = false }: { withSlimeVR?: boolean }) {
+  const url = __SQ_GITHUB__
+    ? __SQ_TAG__
+      ? `https://github.com/${__SQ_GITHUB__}/releases/tag/${__SQ_TAG__}`
+      : `https://github.com/${__SQ_GITHUB__}/releases`
+    : null;
   return (
     <div
       className={classNames(
-        'flex justify-around flex-col text-standard-bold',
+        'flex justify-around flex-col text-standard-bold whitespace-nowrap',
         'text-status-success bg-status-success bg-opacity-20 rounded-lg',
-        'px-3 select-text cursor-pointer'
+        'px-3 select-text',
+        url && 'cursor-pointer'
       )}
-      onClick={() => {
-        const url = `https://github.com/${GH_REPO}/releases`;
-        openUrl(url);
-      }}
+      onClick={() => url && openUrl(url)}
     >
-      {(__VERSION_TAG__ || __COMMIT_HASH__) + (__GIT_CLEAN__ ? '' : '-dirty')}
+      {withSlimeVR
+        ? `SQ: ${__SQ_VERSION__} | ${__SLIMEVR_VERSION__}`
+        : `SQ: ${__SQ_VERSION__}`}
     </div>
   );
 }
@@ -54,7 +65,7 @@ export function TopBar({
   const electron = useElectron();
   const { isMobile } = useBreakpoint('mobile');
   const { useRPCPacket, sendRPCPacket } = useWebsocketAPI();
-  const connectedIMUTrackers = useAtomValue(connectedIMUTrackersAtom);
+  const store = useStore();
   const { config, setConfig, saveConfig } = useConfig();
   const version = useContext(VersionContext);
   const [localIp, setLocalIp] = useState<string | null>(null);
@@ -84,9 +95,9 @@ export function TopBar({
       electron.api.hide();
     } else if (
       config?.connectedTrackersWarning &&
-      connectedIMUTrackers.filter(
-        (t) => t.tracker.status !== TrackerStatus.TIMED_OUT
-      ).length > 0
+      store
+        .get(connectedIMUTrackersAtom)
+        .some((t) => t.tracker.status !== TrackerStatus.TIMED_OUT)
     ) {
       setConnectedTrackerWarning(true);
     } else {
@@ -140,7 +151,7 @@ export function TopBar({
     <>
       <div className="flex gap-0 flex-col">
         <div className="h-[3px]" />
-        <div className="flex gap-2 h-[38px] z-49">
+        <div className="relative flex gap-2 h-[38px] z-49">
           <div className="flex px-2 py-2 justify-around z-49">
             <div className="flex gap-2">
               {!isMobile && (
@@ -156,10 +167,16 @@ export function TopBar({
                   className={classNames('flex justify-around flex-col')}
                   data-electron-drag-region
                 >
-                  <Typography>SlimeVR</Typography>
+                  {/* SlimeQuest: the app's name is "SlimeVR | SlimeQuest" (a SlimeVR mod) */}
+                  <Typography whitespace="whitespace-nowrap">
+                    SlimeVR <span className="text-background-40">|</span>{' '}
+                    SlimeQuest
+                  </Typography>
                 </div>
               )}
-              {(!doesMatchSettings || !isMobile) && <VersionTag />}
+              {(!doesMatchSettings || !isMobile) && (
+                <VersionTag withSlimeVR={!!doesMatchSettings} />
+              )}
               {doesMatchSettings && (
                 <div
                   className={classNames(
@@ -187,28 +204,20 @@ export function TopBar({
               )}
             </div>
           </div>
-          <div
-            className="flex flex-grow items-center h-full justify-center z-50"
-            data-electron-drag-region
-          >
-            {!isMobile && (
-              <>
-                <div
-                  className="flex max-w-xl h-full items-center w-full"
-                  data-electron-drag-region
-                >
-                  {progress !== undefined && (
-                    <ProgressBar progress={progress} height={3} parts={3} />
-                  )}
-                </div>
-              </>
-            )}
-          </div>
+          <div className="flex flex-grow h-full" data-electron-drag-region />
+          {/* SlimeQuest: centred on the whole bar, not on the gap between the left and right groups, which have different widths. */}
+          {!isMobile && progress !== undefined && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-40">
+              <div className="flex max-w-xl h-full items-center w-full px-4">
+                <ProgressBar progress={progress} height={3} parts={3} />
+              </div>
+            </div>
+          )}
           <div className="flex justify-end items-center px-2 gap-2 z-50">
             <NavLink
               to="/settings/trackers"
               className="flex justify-around flex-col select-all fill-background-50"
-              state={{ scrollTo: 'steamvr' }}
+              state={{ scrollTo: 'stayaligned' }}
             >
               <GearIcon />
             </NavLink>
@@ -267,9 +276,9 @@ export function TopBar({
               // await invoke('update_tray_text');
             } else if (
               config?.connectedTrackersWarning &&
-              connectedIMUTrackers.filter(
-                (t) => t.tracker.status !== TrackerStatus.TIMED_OUT
-              ).length > 0
+              store
+                .get(connectedIMUTrackersAtom)
+                .some((t) => t.tracker.status !== TrackerStatus.TIMED_OUT)
             ) {
               setConnectedTrackerWarning(true);
             } else {

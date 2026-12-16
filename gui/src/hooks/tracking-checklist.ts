@@ -9,8 +9,9 @@ import {
   TrackerIdT,
 } from 'solarxr-protocol';
 import { useWebsocketAPI } from './websocket-api';
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as Sentry from '@sentry/react';
+import { share } from '@/store/share';
 
 export const trackingchecklistIdtoLabel: Record<TrackingChecklistStepId, string> = {
   [TrackingChecklistStepId.UNKNOWN]: '',
@@ -112,9 +113,21 @@ export function provideTrackingChecklist() {
     ignoredSteps: [],
   });
 
+  const shownRef = useRef<{
+    data: TrackingChecklistResponseT;
+    ignored: string;
+  }>();
+
   useRPCPacket(
     RpcMessage.TrackingChecklistResponse,
-    (data: TrackingChecklistResponseT) => {
+    (response: TrackingChecklistResponseT) => {
+      // The server sends the list every second, mostly the same one: the page isn't drawn again for that.
+      const { current } = shownRef;
+      const data = current ? share(current.data, response) : response;
+      const ignored = sessionIgnoredSteps.join();
+      if (data === current?.data && ignored === current.ignored) return;
+      shownRef.current = { data, ignored };
+
       const activeSteps = data.steps.filter(
         filterActive([...data.ignoredSteps, ...sessionIgnoredSteps])
       );

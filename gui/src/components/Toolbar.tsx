@@ -10,7 +10,7 @@ import {
 } from '@/hooks/reset';
 import { Tooltip } from './commons/Tooltip';
 import { useAtomValue } from 'jotai';
-import { assignedTrackersAtom } from '@/store/app-store';
+import { assignedBodyPartsAtom } from '@/store/app-store';
 import { useBreakpoint } from '@/hooks/breakpoint';
 import { useMemo } from 'react';
 import { ResetButtonIcon } from './home/ResetButton';
@@ -143,7 +143,7 @@ function BasicResetButton(options: UseResetOptions & { customName?: string }) {
 }
 
 export function Toolbar() {
-  const assignedTrackers = useAtomValue(assignedTrackersAtom);
+  const assignedParts = useAtomValue(assignedBodyPartsAtom);
 
   const { visibleGroups, groupVisibility } = useMemo(() => {
     const groupVisibility = Object.keys(BODY_PARTS_GROUPS)
@@ -151,10 +151,8 @@ export function Toolbar() {
       .reduce(
         (curr, key) => {
           const group = key as MountingResetGroup;
-          curr[group] = assignedTrackers.some(
-            ({ tracker }) =>
-              tracker.info?.bodyPart &&
-              BODY_PARTS_GROUPS[group].includes(tracker.info?.bodyPart)
+          curr[group] = BODY_PARTS_GROUPS[group].some((part) =>
+            assignedParts.has(part)
           );
 
           return curr;
@@ -166,7 +164,7 @@ export function Toolbar() {
       groupVisibility,
       visibleGroups: Object.values(groupVisibility).filter((v) => v).length,
     };
-  }, [assignedTrackers]);
+  }, [assignedParts]);
 
   return (
     <>

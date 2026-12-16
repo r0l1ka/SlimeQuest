@@ -1,0 +1,8 @@
+// SlimeQuest: the nav icon is drawn with strokes, while the navbar colors icons with `fill` classes.
+// Map those classes to `color`, which the icon uses as its stroke.
+.sq-nav-icon {
+  color: rgb(var(--background-40));
+}
+.fill-accent-lighter > .sq-nav-icon {
+  color: rgb(var(--accent-background-10));
+}

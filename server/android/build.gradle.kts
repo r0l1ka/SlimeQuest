@@ -10,6 +10,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.internal.ensureParentDirsCreated
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.util.Base64
+import java.util.Properties
+import java.security.MessageDigest
 
 plugins {
 	kotlin("android")
@@ -41,6 +43,90 @@ val copyGuiAssets = tasks.register<Copy>("copyGuiAssets") {
 }
 tasks.preBuild {
 	dependsOn(copyGuiAssets)
+}
+
+// SlimeQuest: the native parts of the Magisk module (slimequest/native): the Zygisk library and the
+// sq_tracking helper, built with the NDK and CMake named in local.properties (slimequest.ndk.dir,
+// cmake.dir). Without them the module is packed without them.
+val sqLocalProps = Properties().apply {
+	rootProject.file("local.properties").takeIf { it.exists() }?.reader(Charsets.UTF_8)?.use { load(it) }
+}
+val sqNdkDir: String? = sqLocalProps.getProperty("slimequest.ndk.dir")
+val sqCmakeDir: String? = sqLocalProps.getProperty("cmake.dir")
+val nativeSourceDir = rootProject.layout.projectDirectory.dir("slimequest/native")
+val nativeBuildDir = layout.buildDirectory.dir("slimequest-native")
+val nativeEnabled = sqNdkDir != null && sqCmakeDir != null
+val nativeOutputs = listOf("libslimequest_zygisk.so", "libsq_shell.so", "sq_tracking")
+val configureNative = tasks.register<Exec>("configureSlimeQuestNative") {
+	enabled = nativeEnabled
+	inputs.file(nativeSourceDir.file("CMakeLists.txt"))
+	outputs.file(nativeBuildDir.map { it.file("build.ninja") })
+	commandLine(
+		"$sqCmakeDir/bin/cmake",
+		"-S", nativeSourceDir.asFile.path,
+		"-B", nativeBuildDir.get().asFile.path,
+		"-G", "Ninja",
+		"-DCMAKE_MAKE_PROGRAM=$sqCmakeDir/bin/ninja.exe",
+		"-DCMAKE_TOOLCHAIN_FILE=$sqNdkDir/build/cmake/android.toolchain.cmake",
+		"-DANDROID_ABI=arm64-v8a",
+		"-DANDROID_PLATFORM=android-29",
+		"-DANDROID_STL=c++_static",
+		"-DCMAKE_BUILD_TYPE=Release",
+	)
+}
+val buildNative = tasks.register<Exec>("buildSlimeQuestNative") {
+	enabled = nativeEnabled
+	dependsOn(configureNative)
+	inputs.dir(nativeSourceDir.dir("src"))
+	outputs.files(nativeOutputs.map { name -> nativeBuildDir.map { it.file(name) } })
+	commandLine("$sqCmakeDir/bin/cmake", "--build", nativeBuildDir.get().asFile.path)
+}
+
+// SlimeQuest: the Magisk module (folder magisk/) goes into the app's assets as slimequest-magisk.zip.
+// The app installs it by itself once it has root (see root/MagiskModule.kt).
+val magiskAssetsDir = layout.buildDirectory.dir("generated/slimequest-magisk")
+val packMagiskModule = tasks.register<Zip>("packMagiskModule") {
+	val versionName = android.defaultConfig.versionName ?: "dev"
+	val versionCode = android.defaultConfig.versionCode ?: 0
+	inputs.property("version", versionName)
+	inputs.property("versionCode", versionCode)
+	from(layout.projectDirectory.dir("magisk")) { exclude("README.md") }
+	// A fingerprint of the module files, worked out when the zip is made: the app compares module.prop
+	// with the installed one, so new native parts are installed even when the version stays the same.
+	val moduleDir = layout.projectDirectory.dir("magisk").asFile
+	val nativeFiles = nativeBuildDir.map { dir -> nativeOutputs.map { dir.file(it).asFile } }
+	val buildId = object {
+		override fun toString(): String {
+			val digest = MessageDigest.getInstance("SHA-256")
+			moduleDir.walkTopDown().filter { it.isFile }.sortedBy { it.path }.forEach { digest.update(it.readBytes()) }
+			if (nativeEnabled) nativeFiles.get().filter { it.exists() }.forEach { digest.update(it.readBytes()) }
+			return digest.digest().take(8).joinToString("") { "%02x".format(it) }
+		}
+	}
+	filesMatching("module.prop") {
+		expand("version" to versionName, "versionCode" to versionCode, "build" to buildId)
+	}
+	if (nativeEnabled) {
+		dependsOn(buildNative)
+		from(nativeBuildDir) {
+			include("libslimequest_zygisk.so")
+			rename { "arm64-v8a.so" }
+			into("zygisk")
+		}
+		from(nativeBuildDir) {
+			include("libsq_shell.so")
+			into("shell")
+		}
+		from(nativeBuildDir) {
+			include("sq_tracking")
+			into("bin")
+		}
+	}
+	archiveFileName.set("slimequest-magisk.zip")
+	destinationDirectory.set(magiskAssetsDir)
+}
+tasks.preBuild {
+	dependsOn(packMagiskModule)
 }
 
 // Set up signing pre/post tasks
@@ -119,6 +205,13 @@ dependencies {
 
 	// Serial
 	implementation("com.github.mik3y:usb-serial-for-android:3.7.0")
+
+	// SlimeQuest: QuestFBT host library (see questfbt/README.md)
+	implementation(files("questfbt/questfbt-host-v0.2.0.aar"))
+
+	// SlimeQuest: the app is also a Vector module, for Quick controls (menu/QuickControlsModule.kt). Vector
+	// itself brings these classes.
+	compileOnly("io.github.libxposed:api:102.0.0")
 }
 
 // The android block is where you configure all your Android-specific build options.
@@ -131,6 +224,29 @@ extra.apply {
 	}.standardOutput.asText.get().trim()
 	set("gitVersionCode", tagCount)
 	set("gitVersionName", description)
+
+	// SlimeQuest: the app's version is SlimeQuest's own (../../slimequest.version, rules in docs/RELEASES.md),
+	// the same one the GUI shows: "a0.2.2.5" for a build made exactly from the commit tagged sq-a0.2.2.5 with
+	// nothing changed, "a/d0.2.2.5" for every other (dev) build.
+	val sqProps = Properties().apply {
+		rootProject.file("slimequest.version").reader(Charsets.UTF_8).use { load(it) }
+	}
+	val sqStage = sqProps.getProperty("stage", "").trim()
+	val sqNumbers = sqProps.getProperty("version", "0.0.0.0").trim()
+	val tagsAtHead = providers.exec {
+		commandLine("git", "--no-pager", "tag", "--points-at", "HEAD")
+	}.standardOutput.asText.get().lines().map { it.trim() }
+	val gitClean = providers.exec {
+		commandLine("git", "status", "--porcelain")
+	}.standardOutput.asText.get().isBlank()
+	val sqRelease = gitClean && "sq-$sqStage$sqNumbers" in tagsAtHead
+	set(
+		"sqVersionName",
+		if (sqRelease) "$sqStage$sqNumbers" else "$sqStage${if (sqStage.isEmpty()) "d" else "/d"}$sqNumbers",
+	)
+	// Android needs a growing whole number: X.Y.Z.W -> X*10000000 + Y*100000 + Z*1000 + W.
+	val parts = sqNumbers.split('.').map { it.toIntOrNull() ?: 0 } + listOf(0, 0, 0, 0)
+	set("sqVersionCode", parts[0] * 10_000_000 + parts[1] * 100_000 + parts[2] * 1_000 + parts[3])
 }
 android {
 	// The app's namespace. Used primarily to access app resources.
@@ -152,10 +268,15 @@ android {
 		resources.excludes.add("META-INF/*")
 	}
 
+	// SlimeQuest: the packed Magisk module (task packMagiskModule) is one of the app's assets.
+	sourceSets.getByName("main").assets.srcDir(magiskAssetsDir)
+	// SlimeQuest: the QuestFBT Magisk module (questfbt/assets/questfbt-magisk.zip), installed by QuestFbtHost.
+	sourceSets.getByName("main").assets.srcDir("questfbt/assets")
+
 	defaultConfig {
 
 		// Uniquely identifies the package for publishing.
-		applicationId = "dev.slimevr.server.android"
+		applicationId = "com.rolika.slimequest" // SlimeQuest: own id, installs next to the official app
 
 		// Defines the minimum API level required to run the app.
 		minSdk = 26
@@ -163,16 +284,11 @@ android {
 		// Specifies the API level used to test the app.
 		targetSdk = 36
 
-		// adds an offset of the version code as we might do apk releases in the middle of actual
-		// releases if we failed on bundling or stuff
-		val versionCodeOffset = 5
-		// Defines the version number of your app.
-		versionCode = (extra["gitVersionCode"] as? Int)?.plus(versionCodeOffset) ?: 0
+		// SlimeQuest: its own version (see the extra block above), not SlimeVR's git tags.
+		versionCode = extra["sqVersionCode"] as Int
+		versionName = extra["sqVersionName"] as String
 
-		// Defines a user-friendly version name for your app.
-		versionName = extra["gitVersionName"] as? String ?: "v0.0.0"
-
-		logger.lifecycle("i: Configured for SlimeVR Android version \"$versionName\" ($versionCode).")
+		logger.lifecycle("i: Configured for SlimeQuest version \"$versionName\" ($versionCode).")
 
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 	}

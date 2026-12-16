@@ -1,11 +1,15 @@
 import { DataFeedConfigT, DeviceDataMaskT, TrackerDataMaskT } from 'solarxr-protocol';
 import { useConfig } from './config';
 
-export function useDataFeedConfig() {
-  const { config } = useConfig();
+const isAndroid = !!window.__ANDROID__?.isThere();
 
-  const fastDataFeed = config?.debug && config?.devSettings?.fastDataFeed;
-  const feedMaxTps = fastDataFeed ? 90 : 10;
+export function useFeedMaxTps() {
+  const { config } = useConfig();
+  return config?.debug && config?.devSettings?.fastDataFeed ? 90 : 10;
+}
+
+export function useDataFeedConfig() {
+  const feedMaxTps = useFeedMaxTps();
 
   const trackerData = new TrackerDataMaskT();
   trackerData.position = true;
@@ -42,7 +46,8 @@ export function useBonesDataFeedConfig() {
   const { config } = useConfig();
 
   const fastDataFeed = config?.debug && config?.devSettings?.fastDataFeed;
-  const feedMaxTps = fastDataFeed ? 90 : 40;
+  // SlimeQuest: the preview draws 30 times a second, more is wasted on the headset.
+  const feedMaxTps = fastDataFeed ? 90 : isAndroid ? 30 : 40;
 
   const dataFeedConfig = new DataFeedConfigT();
   dataFeedConfig.boneMask = true;

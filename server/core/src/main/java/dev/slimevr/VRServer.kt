@@ -242,10 +242,19 @@ class VRServer @JvmOverloads constructor(
 		queueTask { humanPoseManager.addSkeletonUpdatedCallback(consumer) }
 	}
 
+	/**
+	 * How long one turn of the server loop should take at least. 0 = as short as possible (up to 1000Hz).
+	 * A standalone headset has neither the processor time nor the memory for that, and its trackers send
+	 * about 100 times a second.
+	 */
+	@Volatile
+	var tickIntervalNs = 0L
+
 	@VRServerThread
 	override fun run() {
 		trackersServer.start()
 		while (true) {
+			val tickStart = System.nanoTime()
 			// final long start = System.currentTimeMillis();
 			fpsTimer.update()
 			do {
@@ -269,7 +278,9 @@ class VRServer @JvmOverloads constructor(
 			vMCHandler.update()
 			// final long time = System.currentTimeMillis() - start;
 			try {
-				sleep(1) // 1000Hz
+				// 1000Hz unless the platform asked for less
+				val restMs = (tickIntervalNs - (System.nanoTime() - tickStart)) / 1_000_000
+				sleep(restMs.coerceAtLeast(1))
 			} catch (error: InterruptedException) {
 				LogManager.info("VRServer thread interrupted")
 				break

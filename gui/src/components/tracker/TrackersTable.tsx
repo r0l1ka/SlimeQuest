@@ -1,12 +1,14 @@
 import classNames from 'classnames';
 import { IPv4 } from 'ip-num';
-import { createContext, ReactNode, useContext, useMemo } from 'react';
+import { memo, ReactNode, useMemo } from 'react';
 import { useConfig } from '@/hooks/config';
-import { useTracker } from '@/hooks/tracker';
+import { useLiveValue, useTracker } from '@/hooks/tracker';
 import { BodyPartIcon } from '@/components/commons/BodyPartIcon';
 import { Typography } from '@/components/commons/Typography';
 import { formatVector3 } from '@/utils/formatting';
+import { QuaternionToEulerDegrees } from '@/maths/quaternion';
 import { TrackerBattery } from './TrackerBattery';
+import { ShakeGlow } from './TrackerCard';
 import { TrackerStatus } from './TrackerStatus';
 import { TrackerWifi } from './TrackerWifi';
 import { FlatDeviceTracker } from '@/store/app-store';
@@ -36,7 +38,7 @@ const isSlime = ({ device }: FlatDeviceTracker) =>
 const getTrackerName = ({ tracker }: FlatDeviceTracker) =>
   tracker?.info?.customName?.toString() || '';
 
-export function TrackerNameCell({
+export const TrackerNameCell = memo(function TrackerNameCell({
   tracker,
   warning,
 }: {
@@ -75,31 +77,71 @@ export function TrackerNameCell({
       </div>
     </div>
   );
-}
+});
 
-export function TrackerRotCell({
+const eulerOf = ({ tracker }: FlatDeviceTracker, referenceAdjusted: boolean) =>
+  QuaternionToEulerDegrees(
+    (referenceAdjusted && tracker.rotationReferenceAdjusted) || tracker.rotation
+  );
+
+/** A value that moves with the tracker. Only this text is drawn again, and only when it reads differently. */
+function LiveText({
   tracker,
-  precise,
   color,
-  referenceAdjusted,
+  text,
+  variant = '',
 }: {
   tracker: TrackerDataT;
-  precise?: boolean;
-  color?: string;
-  referenceAdjusted?: boolean;
+  color: string;
+  text: (live: FlatDeviceTracker) => string | null | undefined | 0 | false;
+  /** Names the settings `text` depends on. */
+  variant?: string;
 }) {
-  const { useRawRotationEulerDegrees, useRefAdjRotationEulerDegrees } =
-    useTracker(tracker);
-
-  const rotationRaw = useRawRotationEulerDegrees();
-  const rotationRef = useRefAdjRotationEulerDegrees() || rotationRaw;
-  const rot = referenceAdjusted ? rotationRef : rotationRaw;
-
+  const shown = useLiveValue(tracker, text, variant);
   return (
-    <Typography color={color} whitespace="whitespace-nowrap">
-      {formatVector3(rot, precise ? 2 : 0)}
-    </Typography>
+    <>
+      {shown && (
+        <Typography color={color} whitespace="whitespace-nowrap">
+          {shown}
+        </Typography>
+      )}
+    </>
   );
+}
+
+function WifiCell({
+  tracker,
+  color,
+}: {
+  tracker: TrackerDataT;
+  color: string;
+}) {
+  const status = useLiveValue(tracker, ({ device }) => device?.hardwareStatus);
+  if (status?.rssi == null && status?.ping == null) return <></>;
+  return (
+    <TrackerWifi
+      rssi={status.rssi}
+      rssiShowNumeric
+      ping={status.ping}
+      disabled={tracker.status === TrackerStatusEnum.DISCONNECTED}
+      textColor={color}
+      showPacketLoss
+      packetLoss={status.packetLoss}
+      packetsLost={status.packetsLost}
+      packetsReceived={status.packetsReceived}
+    />
+  );
+}
+
+function StayAlignedCell({
+  tracker,
+  color,
+}: {
+  tracker: TrackerDataT;
+  color: 'primary' | 'secondary';
+}) {
+  const live = useLiveValue(tracker, (live) => live.tracker);
+  return <StayAlignedInfo color={color} tracker={live} />;
 }
 
 function Header({
@@ -138,21 +180,11 @@ function Cell({
   last?: boolean;
   show?: boolean;
 }) {
-  const { tracker } = useContext(TrackerRowProvider);
-  const { useVelocity } = useTracker(tracker);
-
-  const velocity = useVelocity();
-
   return (
     <div
       className={classNames('py-2 group overflow-hidden', { hidden: !show })}
     >
       <div
-        style={{
-          boxShadow: `0px 0px ${Math.floor(velocity * 8)}px ${Math.floor(
-            velocity * 8
-          )}px rgb(var(--accent-background-30))`,
-        }}
         className={classNames(
           { 'rounded-l-md ml-3': first, 'rounded-r-md mr-3': last },
           'bg-background-60 group-hover:bg-background-50 hover:cursor-pointer p-2 h-[50px] flex items-center'
@@ -164,9 +196,7 @@ function Cell({
   );
 }
 
-const TrackerRowProvider = createContext<FlatDeviceTracker>(undefined as never);
-
-function Row({
+const Row = memo(function Row({
   data,
   highlightedTrackers,
   clickedTracker,
@@ -180,6 +210,8 @@ function Row({
   const { config } = useConfig();
   const fontColor = config?.devSettings?.highContrast ? 'primary' : 'secondary';
   const moreInfo = config?.devSettings?.moreInfo;
+  const precise = !!config?.devSettings?.preciseRotation;
+  const raw = !!config?.devSettings?.rawSlimeRotation;
 
   const { tracker, device } = data;
 
@@ -191,7 +223,7 @@ function Row({
     ) && highlightedTrackers.step;
 
   return (
-    <TrackerRowProvider.Provider value={data}>
+    <>
       <div className="relative z-10">
         <div className="absolute top-2 left-5">
           <FirmwareIcon tracker={tracker} device={device} />
@@ -212,10 +244,16 @@ function Row({
       >
         <>
           <div
-            className="group grid items-center"
+            className="group grid items-center relative"
             style={{ gridTemplateColumns }}
             onClick={() => clickedTracker(tracker)}
           >
+            <div className="absolute inset-0 overflow-hidden pointer-events-none">
+              <ShakeGlow
+                tracker={tracker}
+                className="inset-x-3 inset-y-2 rounded-md"
+              />
+            </div>
             <Cell first>
               <TrackerNameCell tracker={tracker} warning={warning} />
             </Cell>
@@ -237,58 +275,60 @@ function Row({
               )}
             </Cell>
             <Cell>
-              {(device?.hardwareStatus?.rssi != null ||
-                device?.hardwareStatus?.ping != null) && (
-                <TrackerWifi
-                  rssi={device?.hardwareStatus?.rssi}
-                  rssiShowNumeric
-                  ping={device?.hardwareStatus?.ping}
-                  disabled={tracker.status === TrackerStatusEnum.DISCONNECTED}
-                  textColor={fontColor}
-                  showPacketLoss
-                  packetLoss={device.hardwareStatus.packetLoss}
-                  packetsLost={device.hardwareStatus.packetsLost}
-                  packetsReceived={device.hardwareStatus.packetsReceived}
-                />
-              )}
+              <WifiCell tracker={tracker} color={fontColor} />
             </Cell>
             <Cell>
-              {tracker.tps && (
-                <Typography color={fontColor}>{tracker.tps}</Typography>
-              )}
-            </Cell>
-            <Cell>
-              <TrackerRotCell
+              <LiveText
                 tracker={tracker}
-                precise={config?.devSettings?.preciseRotation}
-                referenceAdjusted={!config?.devSettings?.rawSlimeRotation}
                 color={fontColor}
+                text={({ tracker }) => tracker.tps && `${tracker.tps}`}
+              />
+            </Cell>
+            <Cell>
+              <LiveText
+                tracker={tracker}
+                color={fontColor}
+                variant={`${precise} ${raw}`}
+                text={(live) =>
+                  formatVector3(eulerOf(live, !raw), precise ? 2 : 0)
+                }
               />
             </Cell>
             <Cell last={!moreInfo}>
-              {tracker?.temp && tracker?.temp?.temp != 0 && (
-                <Typography color={fontColor} whitespace="whitespace-nowrap">
-                  {tracker.temp.temp.toFixed(2)}
-                </Typography>
-              )}
+              <LiveText
+                tracker={tracker}
+                color={fontColor}
+                text={({ tracker }) =>
+                  tracker.temp?.temp && tracker.temp.temp.toFixed(2)
+                }
+              />
             </Cell>
-            <Cell show={moreInfo}>
-              {tracker.linearAcceleration && (
-                <Typography color={fontColor} whitespace="whitespace-nowrap">
-                  {formatVector3(tracker.linearAcceleration, 1)}
-                </Typography>
-              )}
-            </Cell>
-            <Cell show={moreInfo}>
-              {tracker.position && (
-                <Typography color={fontColor} whitespace="whitespace-nowrap">
-                  {formatVector3(tracker.position, 2)}
-                </Typography>
-              )}
-            </Cell>
-            <Cell show={moreInfo}>
-              <StayAlignedInfo color={fontColor} tracker={tracker} />
-            </Cell>
+            {moreInfo && (
+              <>
+                <Cell>
+                  <LiveText
+                    tracker={tracker}
+                    color={fontColor}
+                    text={({ tracker }) =>
+                      tracker.linearAcceleration &&
+                      formatVector3(tracker.linearAcceleration, 1)
+                    }
+                  />
+                </Cell>
+                <Cell>
+                  <LiveText
+                    tracker={tracker}
+                    color={fontColor}
+                    text={({ tracker }) =>
+                      tracker.position && formatVector3(tracker.position, 2)
+                    }
+                  />
+                </Cell>
+                <Cell>
+                  <StayAlignedCell color={fontColor} tracker={tracker} />
+                </Cell>
+              </>
+            )}
             <Cell last={moreInfo} show={moreInfo}>
               <Typography color={fontColor} whitespace="whitespace-nowrap">
                 udp://
@@ -300,9 +340,9 @@ function Row({
           </div>
         </>
       </Tooltip>
-    </TrackerRowProvider.Provider>
+    </>
   );
-}
+});
 
 export function TrackersTable({
   flatTrackers,
@@ -324,7 +364,9 @@ export function TrackersTable({
       : flatTrackers;
 
     if (sortingEnabled) {
-      list.sort((a, b) => getTrackerName(a).localeCompare(getTrackerName(b)));
+      return list.toSorted((a, b) =>
+        getTrackerName(a).localeCompare(getTrackerName(b))
+      );
     }
     return list;
   }, [flatTrackers, filteringEnabled, sortingEnabled]);

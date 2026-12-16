@@ -29,8 +29,11 @@ import io.eiren.util.logging.LogManager
  * 		On Quest there's no way to manually kill the Slime Server, so you have to restart the device.
  */
 class ForegroundService : Service() {
-	private val CHANNEL_ID = "SlimeVrForegroundServiceChannel"
-	private val NOTIFICATION_ID = 100
+	companion object {
+		// SlimeQuest: public so com.rolika.slimequest.ui.StatusNotifier can update the same notification.
+		const val CHANNEL_ID = "SlimeVrForegroundServiceChannel"
+		const val NOTIFICATION_ID = 100
+	}
 
 	override fun onCreate() {
 		super.onCreate()
@@ -58,6 +61,8 @@ class ForegroundService : Service() {
 			}
 			// ...
 		}
+		// SlimeQuest: started from Quick controls there is no window that would start the server.
+		startVRServer(this)
 		/*
 		 * Currently being a foreground process should be enough to keep the server running.
 		 * If it turns out to not be enough then the next option would be to return sticky here
@@ -72,7 +77,7 @@ class ForegroundService : Service() {
 
 	private fun createNotificationChannel() {
 		val serviceChannel = NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManager.IMPORTANCE_LOW)
-			.setName("SlimeVR Foreground Service Channel")
+			.setName(getString(R.string.sq_notification_channel))
 			.build()
 		NotificationManagerCompat
 			.from(this)
@@ -80,8 +85,8 @@ class ForegroundService : Service() {
 	}
 
 	private fun createNotification(): Notification = NotificationCompat.Builder(this, CHANNEL_ID)
-		.setContentTitle("SlimeVR Server Running")
-		.setContentText("This notification helps keep the server alive")
-		.setSmallIcon(R.drawable.ic_launcher_foreground)
+		.setContentTitle(getString(R.string.sq_notification_title))
+		.setContentText(getString(R.string.sq_status_no_trackers))
+		.setSmallIcon(R.drawable.ic_launcher_monochrome)
 		.build()
 }

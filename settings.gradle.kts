@@ -30,6 +30,12 @@ pluginManagement {
 	}
 }
 
+// SlimeQuest: lets Gradle download the JDK 17 toolchain the build asks for
+// when it is not installed locally.
+plugins {
+	id("org.gradle.toolchains.foojay-resolver-convention") version "0.10.0"
+}
+
 include(":solarxr-protocol")
 project(":solarxr-protocol").projectDir = File("solarxr-protocol/protocol/java")
 
@@ -37,4 +43,7 @@ include(":server")
 project(":server").projectDir = File("server")
 include(":server:core")
 include(":server:desktop")
-include(":server:android")
+// SlimeQuest: -Pslimequest.desktopOnly skips the Android modules, so the desktop server and the GUI can be
+// built and tried on a PC without the Android Gradle plugin (Google Maven).
+val desktopOnly = providers.gradleProperty("slimequest.desktopOnly").isPresent
+if (!desktopOnly) include(":server:android")

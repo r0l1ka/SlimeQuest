@@ -26,9 +26,7 @@ export function UnknownDeviceModal() {
     RpcMessage.UnknownDeviceHandshakeNotification,
     ({ macAddress }: UnknownDeviceHandshakeNotificationT) => {
       if (
-        ['/onboarding/connect-trackers', '/settings/firmware-tool'].includes(
-          pathname
-        ) ||
+        ['/onboarding/connect-trackers'].includes(pathname) ||
         (macAddress && ignoredTrackers.has(macAddress?.toString())) ||
         (currentTracker !== null && currentTracker !== macAddress)
       )

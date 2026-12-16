@@ -1,7 +1,7 @@
 import classNames from 'classnames';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BodyPart, TrackerDataT } from 'solarxr-protocol';
-import { useTracker } from '@/hooks/tracker';
+import { BodyPart } from 'solarxr-protocol';
+import { smoothVelocity, useVelocities } from '@/hooks/tracker';
 import { PersonFrontIcon } from './PersonFrontIcon';
 import { FlatDeviceTracker } from '@/store/app-store';
 
@@ -23,24 +23,6 @@ type DotParams = {
   hidden: boolean;
 } & SlotDot;
 
-function Tracker({
-  tracker,
-  updateVelocity,
-}: {
-  tracker: TrackerDataT;
-  updateVelocity: (velocity: number) => void;
-}) {
-  const { useVelocity } = useTracker(tracker);
-
-  const velocity = useVelocity();
-
-  useEffect(() => {
-    updateVelocity(velocity);
-  }, [velocity]);
-
-  return <></>;
-}
-
 function Dot({
   top,
   height,
@@ -52,20 +34,13 @@ function Dot({
   trackers,
   hidden,
 }: DotParams) {
-  const [velocities, setVelocities] = useState<number[]>([]);
+  const dotRef = useRef<HTMLDivElement>(null);
+  const smooth = useRef(smoothVelocity());
 
-  const updateVelocity = (vel: number) => {
-    if (velocities.length > 3) {
-      velocities.shift();
-    }
-    velocities.push(vel);
-    setVelocities(velocities);
-  };
-
-  const globalVelocity = useMemo(
-    () => velocities.reduce((curr, v) => curr + v, 0) / (trackers?.length || 1),
-    [velocities, trackers]
-  );
+  useVelocities(trackers?.map(({ tracker }) => tracker) ?? [], (velocities) => {
+    if (dotRef.current)
+      dotRef.current.style.outlineWidth = `${smooth.current(velocities) * 2 + 2}px`;
+  });
 
   return (
     <div
@@ -77,6 +52,7 @@ function Dot({
       }}
     >
       <div
+        ref={dotRef}
         className={classNames(
           'rounded-full outline outline-2 outline-background-20',
           'bg-background-10 transition-transform',
@@ -85,16 +61,8 @@ function Dot({
         style={{
           width: dotSize,
           height: dotSize,
-          outlineWidth: globalVelocity * 2 + 2,
         }}
       />
-      {trackers?.map(({ tracker }, index) => (
-        <Tracker
-          tracker={tracker}
-          key={index}
-          updateVelocity={(vel) => updateVelocity(vel)}
-        />
-      ))}
     </div>
   );
 }

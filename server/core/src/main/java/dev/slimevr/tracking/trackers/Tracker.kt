@@ -113,7 +113,8 @@ class Tracker @JvmOverloads constructor(
 	val usesSleep: Boolean = false,
 ) {
 	private val timer = BufferedTimer(1f)
-	private var timeAtLastUpdate: Long = System.currentTimeMillis()
+	var timeAtLastUpdate: Long = System.currentTimeMillis()
+		private set
 	private var timeScheduledSleep: Long = Long.MAX_VALUE
 	private var _rotation = Quaternion.IDENTITY
 

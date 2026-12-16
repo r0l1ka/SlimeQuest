@@ -11,10 +11,9 @@ class UDPProtocolParser {
 		val packetNumber = buf.long
 		if (connection != null) {
 			if (!connection.isNextPacket(packetNumber)) {
-				// Skip packet because it's not next
-				throw IOException(
-					"Out of order packet received: id $packetId, number $packetNumber, last ${connection.lastPacketNumber}, from $connection",
-				)
+				// Skip packet because it's not next. Common on Wi-Fi and already counted as lost by
+				// isNextPacket(), so it isn't worth an exception and a stack trace in the log.
+				return emptyArray()
 			}
 			connection.lastPacket = System.currentTimeMillis()
 			connection.trackers.forEach { (_, tracker) ->

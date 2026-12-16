@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sq_notification_channel">Сервер SlimeQuest</string>
+    <string name="sq_notification_title">SlimeQuest работает</string>
+
+    <plurals name="sq_trackers_count">
+        <item quantity="one">%d трекер</item>
+        <item quantity="few">%d трекера</item>
+        <item quantity="many">%d трекеров</item>
+        <item quantity="other">%d трекера</item>
+    </plurals>
+    <string name="sq_status_no_trackers">Трекеры не подключены</string>
+    <string name="sq_status_no_battery">%1$s, заряд неизвестен</string>
+    <string name="sq_status_battery">%1$s, в среднем %2$d%%, минимум %3$d%% (%4$s)</string>
+
+    <!-- Плитка в Quick controls -->
+    <string name="sq_tile_name">SlimeQuest Hotspot</string>
+    <string name="sq_tile_off">Сеть выключена</string>
+    <string name="sq_tile_starting">Сеть запускается…</string>
+    <string name="sq_tile_stopping">Сеть выключается…</string>
+    <string name="sq_tile_failed">Произошла ошибка</string>
+    <string name="sq_tile_on">Сеть включена</string>
+    <plurals name="sq_tile_trackers">
+        <item quantity="one">%d трекер подключён</item>
+        <item quantity="few">%d трекера подключено</item>
+        <item quantity="many">%d трекеров подключено</item>
+        <item quantity="other">%d трекера подключено</item>
+    </plurals>
+</resources>

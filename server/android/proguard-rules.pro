@@ -58,5 +58,18 @@
 # Obfuscation is fine but it makes crash logs unreadable, we don't really need it for our app
 -dontobfuscate
 
-# Temporary measure to keep config functional, beware Jackson issues if removing!!
--dontoptimize
+# SlimeQuest: run as root through app_process (by class name), so R8 must keep it and its main().
+-keep class com.rolika.slimequest.root.SoftApHelper { public static void main(java.lang.String[]); }
+
+# SlimeQuest: started by Vector inside Quick controls, by name (META-INF/xposed/java_init.list)
+-keep class com.rolika.slimequest.menu.QuickControlsModule { *; }
+-dontwarn io.github.libxposed.api.**
+
+# SlimeQuest: with the optimizer on, the settings file can't be read without these (Jackson works by reflection)
+-keep class com.fasterxml.jackson.** { *; }
+-keep class com.github.jonpeterson.jackson.** { *; }
+-keep class org.yaml.snakeyaml.** { *; }
+-keep class io.github.axisangles.ktmath.ObjectQuaternion { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-dontwarn com.fasterxml.jackson.**
+-dontwarn java.beans.**

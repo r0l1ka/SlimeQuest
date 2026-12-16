@@ -1,0 +1,7 @@
+id=slimequest
+name=SlimeQuest
+version=${version}
+versionCode=${versionCode}
+author=rolika
+description=System part of SlimeQuest (SlimeVR trackers on Meta Quest). Needed by the SlimeQuest app.
+build=${build}

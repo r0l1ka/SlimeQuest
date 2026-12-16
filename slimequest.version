@@ -1,0 +1,12 @@
+# SlimeQuest version (read by gui/vite.config.ts and server/android/build.gradle.kts). Rules: docs/RELEASES.md
+#
+# stage: a = alpha, b = beta, empty = release.
+# version: four numbers. Every commit adds 0.0.0.1; small changes or a new function 0.0.1; something new or
+# backend work 0.1; a full release or a big update 1.0.0. The lower numbers go back to 0.
+# A build made exactly from the commit tagged sq-<stage><version> (for example sq-a0.2.2.5) with nothing
+# changed is a release ("a0.2.2.5"); every other build is a dev build ("a/d0.2.2.5").
+stage=a
+version=0.2.2.5
+
+# GitHub repository with the SlimeQuest releases ("owner/name").
+github=r0l1ka/SlimeQuest

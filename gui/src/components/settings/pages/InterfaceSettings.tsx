@@ -361,33 +361,6 @@ export function InterfaceSettings() {
                 )}
               </div>
 
-              <Typography variant="section-title">
-                {l10n.getString('settings-interface-behavior-error_tracking')}
-              </Typography>
-              <div className="flex flex-col pt-1 pb-2">
-                <Localized
-                  id={
-                    'settings-interface-behavior-error_tracking-description_v2'
-                  }
-                  elems={{
-                    b: <b />,
-                  }}
-                >
-                  <Typography whitespace="whitespace-pre-line" />
-                </Localized>
-              </div>
-              <div className="grid sm:grid-cols-2 pb-4">
-                <CheckBox
-                  variant="toggle"
-                  control={control}
-                  outlined
-                  name="behavior.errorTracking"
-                  label={l10n.getString(
-                    'settings-interface-behavior-error_tracking-label'
-                  )}
-                />
-              </div>
-
               {electron.isElectron && (
                 <>
                   <Typography variant="section-title">

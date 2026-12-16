@@ -1,36 +1,12 @@
 import classNames from 'classnames';
-import { MouseEventHandler, useEffect, useMemo, useState } from 'react';
-import { BodyPart, TrackerDataT } from 'solarxr-protocol';
-import { useTracker } from '@/hooks/tracker';
+import { MouseEventHandler, useMemo, useRef } from 'react';
+import { BodyPart } from 'solarxr-protocol';
+import { smoothVelocity, useVelocities } from '@/hooks/tracker';
 import { Typography } from '@/components/commons/Typography';
 import { useLocalization } from '@fluent/react';
 import { WarningIcon } from '@/components/commons/icon/WarningIcon';
 import { FlatDeviceTracker } from '@/store/app-store';
 import { useBreakpoint } from '@/hooks/breakpoint';
-
-function Tracker({
-  tracker,
-  updateVelocity,
-}: {
-  tracker: TrackerDataT;
-  updateVelocity: (velocity: number) => void;
-}) {
-  const { l10n } = useLocalization();
-  const { useVelocity } = useTracker(tracker);
-
-  const velocity = useVelocity();
-
-  useEffect(() => {
-    updateVelocity(velocity);
-  }, [velocity]);
-
-  return (
-    <Typography>
-      {`${tracker.info?.customName || tracker.info?.displayName}` ||
-        l10n.getString('tracker-part_card-unassigned')}
-    </Typography>
-  );
-}
 
 export function TrackerPartCard({
   td,
@@ -49,27 +25,14 @@ export function TrackerPartCard({
 }) {
   const { isXs } = useBreakpoint('xs');
   const { l10n } = useLocalization();
-  const [velocities, setVelocities] = useState<number[]>([]);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const smooth = useRef(smoothVelocity());
 
-  const updateVelocity = (vel: number) => {
-    if (velocities.length > 3) {
-      velocities.shift();
-    }
-    velocities.push(vel);
-    setVelocities(velocities);
-  };
-
-  useEffect(() => {
-    if (!td) setVelocities([0, 0, 0]);
-  }, [td]);
-
-  const globalVelocity = useMemo(
-    () =>
-      Math.floor(
-        velocities.reduce((curr, v) => curr + v, 0) / (td?.length || 1)
-      ),
-    [velocities, td]
-  );
+  useVelocities(td?.map(({ tracker }) => tracker) ?? [], (velocities) => {
+    const size = td ? Math.floor(smooth.current(velocities)) * 3 : 0;
+    if (cardRef.current)
+      cardRef.current.style.boxShadow = `0px 0px ${size}px ${size}px rgb(var(--accent-background-30))`;
+  });
 
   const showCard = useMemo(
     () => (onlyAssigned && td && td.length > 0) || !onlyAssigned,
@@ -85,11 +48,7 @@ export function TrackerPartCard({
         )}
         id={BodyPart[role]}
         onClick={onClick}
-        style={{
-          boxShadow: `0px 0px ${globalVelocity * 3}px ${
-            globalVelocity * 3
-          }px rgb(var(--accent-background-30))`,
-        }}
+        ref={cardRef}
       >
         {roleError && (
           <div
@@ -108,11 +67,9 @@ export function TrackerPartCard({
           {l10n.getString('body_part-' + BodyPart[role])}
         </Typography>
         {td?.map(({ tracker }, index) => (
-          <Tracker
-            tracker={tracker}
-            key={index}
-            updateVelocity={(vel) => updateVelocity(vel)}
-          />
+          <Typography key={index}>
+            {`${tracker.info?.customName || tracker.info?.displayName}`}
+          </Typography>
         ))}
         {!td && (
           <Typography color="text-background-30">

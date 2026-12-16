@@ -1,5 +1,5 @@
 import { Localized, useLocalization } from '@fluent/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
 import { DefaultValues, useForm } from 'react-hook-form';
 import {
   ChangeSettingsRequestT,
@@ -12,7 +12,6 @@ import {
   RpcMessage,
   SettingsRequestT,
   SettingsResponseT,
-  SteamVRTrackersSettingT,
   TapDetectionSettingsT,
   HIDSettingsT,
   VelocitySettingsT,
@@ -22,7 +21,6 @@ import { useConfig } from '@/hooks/config';
 import { useWebsocketAPI } from '@/hooks/websocket-api';
 import { useLocaleConfig } from '@/i18n/config';
 import { CheckBox } from '@/components/commons/Checkbox';
-import { SteamIcon } from '@/components/commons/icon/SteamIcon';
 import { WrenchIcon } from '@/components/commons/icon/WrenchIcons';
 import { NumberSelector } from '@/components/commons/NumberSelector';
 import { Radio } from '@/components/commons/Radio';
@@ -31,7 +29,6 @@ import {
   SettingsPageLayout,
   SettingsPagePaneLayout,
 } from '@/components/settings/SettingsPageLayout';
-import { HandsWarningModal } from '@/components/settings/HandsWarningModal';
 import { MagnetometerToggleSetting } from './MagnetometerToggleSetting';
 import {
   defaultStayAlignedSettings,
@@ -52,19 +49,6 @@ import { Dropdown } from '@/components/commons/Dropdown';
 import { ASSIGNMENT_MODES } from '@/components/onboarding/BodyAssignment';
 
 export type SettingsForm = {
-  trackers: {
-    waist: boolean;
-    chest: boolean;
-    automaticTrackerToggle: boolean;
-    leftFoot: boolean;
-    rightFoot: boolean;
-    leftKnee: boolean;
-    rightKnee: boolean;
-    leftElbow: boolean;
-    rightElbow: boolean;
-    leftHand: boolean;
-    rightHand: boolean;
-  };
   filtering: {
     type: number;
     amount: number;
@@ -121,19 +105,6 @@ export type SettingsForm = {
 };
 
 const defaultValues: SettingsForm = {
-  trackers: {
-    waist: false,
-    chest: false,
-    automaticTrackerToggle: true,
-    leftFoot: false,
-    rightFoot: false,
-    leftElbow: false,
-    rightElbow: false,
-    leftHand: false,
-    rightHand: false,
-    leftKnee: false,
-    rightKnee: false,
-  },
   toggles: {
     extendedSpine: true,
     extendedPelvis: true,
@@ -201,12 +172,6 @@ export function GeneralSettings() {
       value: String(value),
       label: l10n.getString(`body_part-${BodyPart[value]}`),
     }));
-  const blockHandsWarning = useRef(false);
-  // If not null, warning will be shown, and showHandsWarning will
-  // hold which hands should be toggled ([leftHand, rightHand])
-  const [showHandsWarning, setShowHandsWarning] = useState<
-    [boolean, boolean] | null
-  >(null);
 
   const percentageFormat = new Intl.NumberFormat(currentLocales, {
     style: 'percent',
@@ -220,60 +185,18 @@ export function GeneralSettings() {
   });
 
   const { sendRPCPacket, useRPCPacket } = useWebsocketAPI();
-  const { reset, control, watch, handleSubmit, getValues, setValue } =
+  const { reset, control, watch, handleSubmit, getValues } =
     useForm<SettingsForm>({
       defaultValues,
       mode: 'onChange',
       reValidateMode: 'onChange',
     });
 
-  const {
-    trackers: { automaticTrackerToggle },
-  } = watch();
-
   const onSubmit = (values: SettingsForm) => {
     const settingsReq = new ChangeSettingsRequestT();
 
-    if (values.trackers) {
-      const trackers = new SteamVRTrackersSettingT();
-      trackers.waist = values.trackers.waist;
-      trackers.chest = values.trackers.chest;
-      trackers.leftFoot = values.trackers.leftFoot;
-      trackers.rightFoot = values.trackers.rightFoot;
-
-      trackers.leftKnee = values.trackers.leftKnee;
-      trackers.rightKnee = values.trackers.rightKnee;
-
-      trackers.leftElbow = values.trackers.leftElbow;
-      trackers.rightElbow = values.trackers.rightElbow;
-
-      trackers.leftHand = values.trackers.leftHand;
-      trackers.rightHand = values.trackers.rightHand;
-
-      if (
-        !blockHandsWarning.current &&
-        !showHandsWarning &&
-        !settings.steamVrTrackers?.leftHand &&
-        !settings.steamVrTrackers?.rightHand &&
-        (trackers.leftHand || trackers.rightHand)
-      ) {
-        // We have just toggled on one of the hand trackers, show the user a warning
-        setShowHandsWarning([trackers.leftHand, trackers.rightHand]);
-        trackers.leftHand = false;
-        trackers.rightHand = false;
-      } else if (
-        blockHandsWarning.current &&
-        !trackers.leftHand &&
-        !trackers.rightHand
-      ) {
-        // Both hand trackers have just been disabled, make sure the warning shows up
-        // again next time the user toggles one back on
-        blockHandsWarning.current = false;
-      }
-
-      trackers.automaticTrackerToggle = values.trackers.automaticTrackerToggle;
-      settingsReq.steamVrTrackers = trackers;
-    }
+    // SlimeQuest: there is no SteamVR bridge on the headset; the Virtual Desktop module keeps its own
+    // settings (SlimeQuest tab > QuestFBT).
 
     const modelSettings = new ModelSettingsT();
 
@@ -383,16 +306,6 @@ export function GeneralSettings() {
       formData.filtering = settings.filtering;
     }
 
-    if (settings.steamVrTrackers) {
-      formData.trackers = settings.steamVrTrackers;
-      if (
-        !blockHandsWarning.current &&
-        (settings.steamVrTrackers.leftHand ||
-          settings.steamVrTrackers.rightHand)
-      ) {
-        blockHandsWarning.current = true;
-      }
-    }
 
     if (settings.modelSettings?.toggles) {
       formData.toggles = Object.keys(settings.modelSettings.toggles).reduce(
@@ -506,166 +419,7 @@ export function GeneralSettings() {
 
   return (
     <SettingsPageLayout>
-      <HandsWarningModal
-        isOpen={!!showHandsWarning}
-        onClose={() => {
-          setValue('trackers.leftHand', false);
-          setValue('trackers.rightHand', false);
-          setShowHandsWarning(null);
-        }}
-        accept={() => {
-          const [leftHand, rightHand] = showHandsWarning!;
-          blockHandsWarning.current = true;
-          setValue('trackers.leftHand', leftHand);
-          setValue('trackers.rightHand', rightHand);
-          setShowHandsWarning(null);
-        }}
-      />
       <form className="flex flex-col gap-2 w-full">
-        <SettingsPagePaneLayout icon={<SteamIcon />} id="steamvr">
-          <>
-            <Typography variant="main-title">
-              {l10n.getString('settings-general-steamvr')}
-            </Typography>
-            <Typography variant="section-title">
-              {l10n.getString('settings-general-steamvr-subtitle')}
-            </Typography>
-            <div className="flex flex-col py-2">
-              {l10n
-                .getString('settings-general-steamvr-description')
-                .split('\n')
-                .map((line, i) => (
-                  <Typography key={i}>{line}</Typography>
-                ))}
-            </div>
-            <div className="flex flex-col pt-4" />
-            <Typography variant="section-title">
-              {l10n.getString(
-                'settings-general-steamvr-trackers-tracker_toggling'
-              )}
-            </Typography>
-            <div className="flex flex-col pt-2 pb-4">
-              {l10n
-                .getString(
-                  'settings-general-steamvr-trackers-tracker_toggling-description'
-                )
-                .split('\n')
-                .map((line, i) => (
-                  <Typography key={i}>{line}</Typography>
-                ))}
-            </div>
-            <CheckBox
-              variant="toggle"
-              outlined
-              control={control}
-              name="trackers.automaticTrackerToggle"
-              label={l10n.getString(
-                'settings-general-steamvr-trackers-tracker_toggling-label'
-              )}
-            />
-            <div className="flex flex-col pt-4" />
-            <div className="grid grid-cols-2 gap-3">
-              <CheckBox
-                variant="toggle"
-                outlined
-                disabled={automaticTrackerToggle}
-                control={control}
-                name="trackers.chest"
-                label={l10n.getString(
-                  'settings-general-steamvr-trackers-chest'
-                )}
-              />
-              <CheckBox
-                variant="toggle"
-                outlined
-                disabled={automaticTrackerToggle}
-                control={control}
-                name="trackers.waist"
-                label={l10n.getString(
-                  'settings-general-steamvr-trackers-waist'
-                )}
-              />
-              <CheckBox
-                variant="toggle"
-                outlined
-                disabled={automaticTrackerToggle}
-                control={control}
-                name="trackers.leftKnee"
-                label={l10n.getString(
-                  'settings-general-steamvr-trackers-left_knee'
-                )}
-              />
-              <CheckBox
-                variant="toggle"
-                outlined
-                disabled={automaticTrackerToggle}
-                control={control}
-                name="trackers.rightKnee"
-                label={l10n.getString(
-                  'settings-general-steamvr-trackers-right_knee'
-                )}
-              />
-              <CheckBox
-                variant="toggle"
-                outlined
-                disabled={automaticTrackerToggle}
-                control={control}
-                name="trackers.leftFoot"
-                label={l10n.getString(
-                  'settings-general-steamvr-trackers-left_foot'
-                )}
-              />
-              <CheckBox
-                variant="toggle"
-                outlined
-                disabled={automaticTrackerToggle}
-                control={control}
-                name="trackers.rightFoot"
-                label={l10n.getString(
-                  'settings-general-steamvr-trackers-right_foot'
-                )}
-              />
-              <CheckBox
-                variant="toggle"
-                outlined
-                disabled={automaticTrackerToggle}
-                control={control}
-                name="trackers.leftElbow"
-                label={l10n.getString(
-                  'settings-general-steamvr-trackers-left_elbow'
-                )}
-              />
-              <CheckBox
-                variant="toggle"
-                outlined
-                disabled={automaticTrackerToggle}
-                control={control}
-                name="trackers.rightElbow"
-                label={l10n.getString(
-                  'settings-general-steamvr-trackers-right_elbow'
-                )}
-              />
-              <CheckBox
-                variant="toggle"
-                outlined
-                control={control}
-                name="trackers.leftHand"
-                label={l10n.getString(
-                  'settings-general-steamvr-trackers-left_hand'
-                )}
-              />
-              <CheckBox
-                variant="toggle"
-                outlined
-                control={control}
-                name="trackers.rightHand"
-                label={l10n.getString(
-                  'settings-general-steamvr-trackers-right_hand'
-                )}
-              />
-            </div>
-          </>
-        </SettingsPagePaneLayout>
         <StayAlignedSettings values={getValues()} control={control} />
         <SettingsPagePaneLayout icon={<WrenchIcon />} id="mechanics">
           <>
@@ -1067,31 +821,8 @@ export function GeneralSettings() {
               />
             </div>
 
-            <div className="flex flex-col pt-2 pb-1">
-              <Typography variant="section-title">
-                {l10n.getString(
-                  'settings-general-fk_settings-velocity_settings'
-                )}
-              </Typography>
-              <div className="pt-2">
-                <Typography>
-                  {l10n.getString(
-                    'settings-general-fk_settings-velocity_settings-description'
-                  )}
-                </Typography>
-              </div>
-            </div>
-            <div className="grid sm:grid-cols-1 pb-3">
-              <CheckBox
-                variant="toggle"
-                outlined
-                control={control}
-                name="velocitySettings.sendDerivedVelocity"
-                label={l10n.getString(
-                  'settings-general-fk_settings-velocity_settings-send_derived_velocity'
-                )}
-              />
-            </div>
+            {/* SlimeQuest: "Send derived velocity to driver" is left out: it only feeds the SteamVR
+                driver, and Virtual Desktop body tracking carries no joint velocities. */}
 
             {config?.debug && (
               <>

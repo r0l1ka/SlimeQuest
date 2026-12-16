@@ -1,5 +1,5 @@
 import classNames from 'classnames';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { TrackerStatus as TrackerStatusEnum } from 'solarxr-protocol';
 import { Typography } from '@/components/commons/Typography';
 import { useLocalization } from '@fluent/react';
@@ -24,7 +24,11 @@ const statusClassMap: { [key: number]: string } = {
   [TrackerStatusEnum.TIMED_OUT]: 'bg-status-warning',
 };
 
-export function TrackerStatus({ status }: { status: number }) {
+export const TrackerStatus = memo(function TrackerStatus({
+  status,
+}: {
+  status: number;
+}) {
   const { l10n } = useLocalization();
 
   const statusClass = useMemo(() => statusClassMap[status], [status]);
@@ -40,4 +44,4 @@ export function TrackerStatus({ status }: { status: number }) {
       </Typography>
     </div>
   );
-}
+});
